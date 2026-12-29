@@ -347,7 +347,7 @@ test('nothing that belongs to a level is missing', () => {
   often('sixteen places', count('latin', q => q.scene.marks.length === 4), false, false, true)
   for (const word of ['はずれ', 'なかまは']) often(word, count('group', q => q.ask.includes(word)), true, true, true)
   // Kanji that look alike stand side by side.
-  for (const [n, ...on] of [[1, false, true, true], [2, false, true, true]] as const) often(`${n} like 大 and 犬`, count('find', q => q.choices.filter(c => q.scene.word.like.includes(c.text!)).length >= n), ...on)
+  for (const [n, ...on] of [[1, false, true, true], [2, false, false, true]] as const) often(`${n} like 大 and 犬`, count('find', q => q.choices.filter(c => q.scene.word.like.includes(c.text!)).length >= n), ...on)
   // A bit of everything also has the four kinds of sums, and sums with a hole.
   const random = dice(5), sums = LEVELS.map(level => Array.from({ length: 400 }, () => makeQuizzes('all', level, 6, random, [], NONE, []).find(q => q.genre === 'calc')!.key))
   often('holes', sums.map(keys => keys.filter(k => k.startsWith('?')).length), false, true, true)

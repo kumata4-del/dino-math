@@ -61,6 +61,29 @@ test('all 80 sentences are read as written here, each with its own picture', () 
   assert.deepEqual(KANJI.map(k => `${k.char} ${(k.before + k.read + k.after).replaceAll(' ', '_')} ${k.pic}`), SAID.split(/[　\n]/))
 })
 
+test('cards that are like the kanji: none when easy, one of three on the middle level, all three when hard', () => {
+  /** Alike is alike from both sides. Two kanji may share a reading, so the cards of よみかた are compared by what is written on them. */
+  const alike = (q: Quiz) => {
+    assert.ok(q.scene.kind === 'read' || q.scene.kind === 'find')
+    const { word, kind } = q.scene, cards = KANJI.filter(k => word.like.includes(k.char) || k.like.includes(word.char)).map(k => (kind === 'read' ? k.read : k.char))
+    return q.choices.filter((c, i) => i !== q.right && cards.includes(c.text!)).length
+  }
+  // This throw once brought 人 and 水 beside 火.
+  const fire = KANJIS[1]('normal', () => 0.32)
+  assert.equal(fire.key, 'kanji:find:火')
+  assert.equal(alike(fire), 1, JSON.stringify(fire.choices))
+  for (const make of KANJIS) for (const [level, n, words] of [['easy', 0, 40], ['normal', 1, 80], ['hard', 3, 80]] as const) {
+    const random = dice(77), seen = new Map<string, number>()
+    for (let i = 0; i < 12000; i++) {
+      const q = make(level, random)
+      assert.equal(q.choices.length, 4)
+      assert.equal(alike(q), n, `${level} ${q.key} ${JSON.stringify(q.choices)}`)
+      seen.set(q.key, (seen.get(q.key) ?? 0) + 1)
+    }
+    assert.ok(seen.size === words && Math.min(...seen.values()) >= 40, `${level}: every kanji many times`)
+  }
+})
+
 test('what is said about a kanji is in kana, does not give the reading away, and has a gap for it', () => {
   assert.equal(FIRST, 40)
   assert.ok([...'一二三四五六七八九十日月火水木土山川花口目手足大小上下赤青白'].every(c => KANJI.slice(0, FIRST).some(k => k.char === c)))

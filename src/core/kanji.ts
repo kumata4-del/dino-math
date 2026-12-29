@@ -54,7 +54,7 @@ const ROWS: [char: string, reads: string, sentence: string, hint: string, pic: s
   ['人', 'ひと じん にん り と びと', 'かせきを ほる ＿', 'よこを むいて たって いる かたち。', 'digger', '入八大'],
   ['子', 'こ し す ご ね', 'きょうりゅうの ＿ども', 'あかちゃんが りょうてを ひろげた かたち。', 'baby', '字学女'],
   ['大', 'おお だい たい', '＿きな ブラキオ', 'りょうてと りょうあしを ひろげた かたち。', 'big', '犬天人'],
-  ['小', 'ちい しょう こ お さ', '＿さな たまご', 'ちょこんと した つぶが 3つ ならんだ かたち。', 'small', '水川子'],
+  ['小', 'ちい しょう こ お さ', '＿さな たまご', 'ちょこんと した つぶが 3つ ならんだ かたち。', 'small', '水川子山'],
   ['上', 'うえ じょう しょう うわ かみ あ のぼ', 'いわの ＿で ほえる', 'よこの せんより たかい ところを さす しるし。', 'above', '下土正'],
   ['下', 'した しも もと さ くだ お か げ べ', 'きの ＿で やすむ', 'よこの せんより ひくい ところを さす しるし。', 'below', '上五正'],
   ['中', 'なか ちゅう じゅう', 'たまごの ＿に いる', 'しかくに ぼうを まっすぐ とおした かたち。「そと」の はんたい。', 'inside', '虫口田'],
@@ -84,7 +84,7 @@ const ROWS: [char: string, reads: string, sentence: string, hint: string, pic: s
   ['休', 'やす きゅう', 'こかげで ＿む ステゴ', 'ひとが きに よりかかる かたち。つかれたら する こと。', 'resting', '木本林'],
   ['学', 'まな がく がっ', 'かせきの ことを ＿ぶ', 'しらない ことを おぼえる こと。', 'study', '字子早'],
   ['校', 'こう', 'きょうりゅうの がっ＿', 'せんせいや ともだちに あえる ところ。', 'school', '林村木'],
-  ['先', 'さき せん', 'しっぽの ＿に とげ', 'ものの いちばん はしの ところ。', 'tailTip', '生年千'],
+  ['先', 'さき せん', 'しっぽの ＿に とげ', 'ものの いちばん はしの ところ。', 'tailTip', '生年千気'],
   ['生', 'う せい しょう い は き なま お じょう', 'たまごから ＿まれる', 'じめんから めが でた かたち。いのちが はじまる こと。', 'hatching', '先年正'],
   ['年', 'とし ねん', '＿を とった おおきな き', 'おたんじょうびが くると 1つ ふえるよ。', 'oldTree', '生手千'],
   ['早', 'はや そう さっ', 'あさ ＿く おきる', 'おひさまが のぼる ころ。「おそい」の はんたい。', 'morning', '草日車'],
@@ -113,7 +113,9 @@ export const kanjiOf = (char: string) => KANJI.find(k => k.char === char)!
 function draw(level: Level, random: Random, fits: (other: Kanji, word: Kanji) => boolean): [Kanji, Kanji[]] {
   const pool = level === 'easy' || (level === 'normal' && random() < 0.5) ? KANJI.slice(0, FIRST) : KANJI, word = pick(pool, random)
   const fine = (list: Kanji[]) => shuffle(list.filter(k => k !== word && fits(k, word)), random), near = fine([...word.like].map(kanjiOf)).slice(0, { easy: 0, normal: 1, hard: 3 }[level])
-  return [word, [...near, ...fine(pool).filter(k => !near.includes(k) && (level !== 'easy' || !word.like.includes(k.char)))]]
+  // The rest is neither like it, whichever of the two names the other, nor read like one that is.
+  const alike = KANJI.filter(k => word.like.includes(k.char) || k.like.includes(word.char))
+  return [word, [...near, ...fine(pool).filter(k => !alike.some(a => a.read === k.read))]]
 }
 /** よみかた: a kanji in a sentence, and four ways to read it. */
 const read: Maker = (level, random) => {
