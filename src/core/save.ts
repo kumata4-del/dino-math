@@ -90,16 +90,23 @@ export const dayOf = (now: Date) => `${now.getFullYear()}-${now.getMonth() + 1}-
 export const solvedToday = (save: Save, now: Date) => (save.day.date === dayOf(now) ? save.day.solved : 0)
 
 const RECENT = 12
-/** Notes a question that was solved, after `wrong` wrong answers. */
+/** Notes a question that is shown, solved or not, so that it does not come again soon. */
+export function asked(save: Save, q: Question): void {
+  save.recent = [...save.recent, keyOf(q)].slice(-RECENT)
+}
+/** Notes one wrong answer. At once, because the child may leave without the right one. */
+export function missed(save: Save, q: Question): void {
+  save.misses[keyOf(q)] = (save.misses[keyOf(q)] ?? 0) + 1
+  save.streak = 0
+}
+/** Notes a question that was solved, after `wrong` wrong answers, which `missed` has counted already. */
 export function solved(save: Save, q: Question, wrong: number, now: Date): void {
   const key = keyOf(q)
   save.day = { date: dayOf(now), solved: solvedToday(save, now) + 1 }
   save.solved++
-  save.recent = [...save.recent, key].slice(-RECENT)
-  save.streak = wrong ? 0 : save.streak + 1
-  save.best = Math.max(save.best, save.streak)
-  const left = (save.misses[key] ?? 0) + (wrong || -1)
-  if (left > 0) save.misses[key] = left
+  if (wrong) return
+  save.best = Math.max(save.best, ++save.streak)
+  if (save.misses[key] > 1) save.misses[key]--
   else delete save.misses[key]
 }
 

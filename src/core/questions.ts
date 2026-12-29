@@ -28,12 +28,12 @@ export function poolFor(stage: StageId, level: Level, place: number): Question[]
   return [SUMS, TAKES, CARRIES, BORROWS][place % 4]
 }
 
-/** `count` questions, none twice, none that was asked lately, and never the same answer twice in a row. */
+/** `count` questions, none twice, none that was asked lately, and never the same answer twice in a row, nor after the last question of the round before. */
 export function makeRound(stage: StageId, level: Level, count: number, random: Random, recent: string[] = []): Question[] {
-  const round: Question[] = []
+  const round: Question[] = [], before = [...SUMS, ...CARRIES, ...TAKES, ...BORROWS].find(q => keyOf(q) === recent.at(-1))
   for (let place = 0; place < count; place++) {
     const pool = poolFor(stage, level, place).filter(q => !round.includes(q))
-    const last = round.at(-1)?.answer, other = pool.filter(q => q.answer !== last), fresh = other.filter(q => !recent.includes(keyOf(q)))
+    const last = (round.at(-1) ?? before)?.answer, other = pool.filter(q => q.answer !== last), fresh = other.filter(q => !recent.includes(keyOf(q)))
     const from = [fresh, other, pool].find(list => list.length)!
     round.push(from[Math.floor(random() * from.length)])
   }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { bossFor, win } from '../src/core/battle.ts'
 import { DRY, hatch, rareChance } from '../src/core/egg.ts'
 import { keyOf, SUMS } from '../src/core/questions.ts'
-import { fresh, hardest, load, read, solved, solvedToday, starsOf, store } from '../src/core/save.ts'
+import { asked, fresh, hardest, load, missed, read, solved, solvedToday, starsOf, store } from '../src/core/save.ts'
 import { SPECIES } from '../src/dino/species.ts'
 
 const q = SUMS[10], noon = new Date(2026, 11, 29, 12), dice = (seed: number) => () => (seed = (Math.imul(seed, 48271) >>> 0) % 2147483647) / 2147483647
@@ -19,6 +19,17 @@ test('every egg brings a new species until all are there, then the missing colou
     for (let i = 0; i < 200 && SPECIES.some(s => !save.dinos[s.id].rare || !save.dinos[s.id].normal); i++) hatch(save, random)
     assert.ok(SPECIES.every(s => save.dinos[s.id].normal && save.dinos[s.id].rare), 'all can be collected')
     assert.equal(hatch(save, random).isNew, false, 'an old friend')
+  }
+})
+
+test('nothing comes twice while a colour of any dinosaur is missing: 27 eggs fill the album', () => {
+  const fixed = [0, 0.3, 0.5, 0.99].map(x => () => x)
+  for (const random of [...fixed, ...Array.from({ length: 300 }, (_, i) => dice(i + 1))]) for (const shiny of [0, 99]) {
+    const save = fresh()
+    save.shiny = shiny
+    for (let i = 1; i <= 27; i++) assert.ok(hatch(save, random).isNew, `egg ${i}`)
+    assert.ok(SPECIES.every(s => save.dinos[s.id].normal === 1 && save.dinos[s.id].rare === 1))
+    assert.equal(hatch(save, random).isNew, false)
   }
 })
 
@@ -57,7 +68,10 @@ test('answers are counted: today, in all, in a row, and the hard ones', () => {
   solved(save, q, 0, noon)
   solved(save, q, 0, noon)
   assert.deepEqual([save.solved, solvedToday(save, noon), save.streak, save.best, save.misses], [2, 2, 2, 2, {}])
+  missed(save, SUMS[3])
+  missed(save, SUMS[3])
   solved(save, SUMS[3], 2, noon)
+  missed(save, SUMS[4])
   solved(save, SUMS[4], 1, noon)
   assert.deepEqual([save.streak, save.best, hardest(save, 1), save.misses[hardest(save, 1)[0]]], [0, 2, [keyOf(SUMS[3])], 2])
   const next = new Date(2026, 11, 30, 0, 5)
@@ -65,9 +79,22 @@ test('answers are counted: today, in all, in a row, and the hard ones', () => {
   solved(save, SUMS[4], 0, next)
   assert.deepEqual([solvedToday(save, next), save.solved, hardest(save, 9).length], [1, 5, 1], 'a right answer takes a miss away')
   assert.equal(solvedToday(save, new Date(2027, 0, 30, 12)), 0, 'the same day of another month')
-  for (const sum of SUMS.slice(0, 20)) solved(save, sum, 0, next)
-  assert.deepEqual(save.recent, SUMS.slice(8, 20).map(keyOf), 'the last twelve')
+  for (const sum of SUMS.slice(0, 20)) asked(save, sum)
+  assert.deepEqual(save.recent, SUMS.slice(8, 20).map(keyOf), 'the last twelve, solved or not')
   assert.deepEqual([0, 1, 2, 3, 5, 6, 99].map(starsOf), [0, 1, 1, 2, 2, 3, 3])
+})
+
+test('a wrong answer counts at once, also when the child leaves without the right one, and only once', () => {
+  const save = fresh(), key = keyOf(q)
+  for (const sum of SUMS.slice(0, 10)) solved(save, sum, 0, noon)
+  missed(save, q)
+  assert.deepEqual([save.streak, save.best, hardest(save, 6), save.misses[key], save.solved], [0, 10, [key], 1, 10])
+  missed(save, q)
+  assert.equal(save.misses[key], 2)
+  solved(save, q, 2, noon)
+  assert.deepEqual([save.streak, save.misses[key], save.solved], [0, 2, 11], 'the right answer afterwards adds no miss')
+  solved(save, q, 0, noon)
+  assert.deepEqual([save.streak, save.best, save.misses[key]], [1, 10, 1])
 })
 
 test('the collection survives a restart, and a broken save does not stop the game', () => {
@@ -77,6 +104,8 @@ test('the collection survives a restart, and a broken save does not stop the gam
   Object.assign(save, { muted: true, level: 'hard', timer: true, medals: 3, partner: { id: 'spino', rare: true } })
   save.dinos.spino = { normal: 0, rare: 2 }
   save.clears[3] = 4
+  asked(save, q)
+  missed(save, q)
   solved(save, q, 1, noon)
   store(save)
   assert.deepEqual(load(), save)

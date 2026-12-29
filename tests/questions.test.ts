@@ -46,6 +46,21 @@ test('a round never repeats a question, avoids the last ones and does not give t
   }
 })
 
+test('the first sum of a round is never the one just asked, and has another answer, however short of sums the stage is', () => {
+  // The case that was found: three easy rounds in a row, then a fourth.
+  let recent: string[] = []
+  for (let i = 0; i < 3; i++) recent = [...recent, ...makeRound(1, 'easy', 5, () => 0, recent).map(keyOf)].slice(-12)
+  assert.notEqual(keyOf(makeRound(1, 'easy', 5, () => 0.3, recent)[0]), recent.at(-1))
+  for (const stage of STAGES) for (const level of LEVELS) {
+    const pool = poolFor(stage, level, 0)
+    // With a short memory and with one that holds every sum of the stage, on every throw of the dice.
+    for (const last of EVERY) for (const before of [[], pool.map(keyOf)]) for (let i = 0; i < pool.length; i++) {
+      const [first] = makeRound(stage, level, 1, () => i / pool.length, [...before, keyOf(last)])
+      assert.ok(first.answer !== last.answer, `${stage} ${level}: ${keyOf(first)} after ${keyOf(last)}`)
+    }
+  }
+})
+
 test('four different choices close to the answer hold it, for answers of 3 to 17 in any place equally often', () => {
   const random = dice(11), places = new Map<number, number[]>()
   for (const q of EVERY) for (let i = 0; i < 400; i++) {

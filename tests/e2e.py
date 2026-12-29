@@ -4,7 +4,7 @@
   python -X utf8 tests/e2e.py dig --views tate       one part on one screen
   python -X utf8 tests/e2e.py --shots work/shots     keeps a picture of every screen
 
-Parts: dig (sums, hint, hatching), fight (attack to victory), book (album, partner, rare colours), adult (parents'
+Parts: dig (sums, hint, hatching), slip (a wrong answer, then home), fight (attack to victory), book (album, partner, rare colours), adult (parents'
 page, reset), offline (no connection), sound (every noise is there and not too loud).
 """
 import argparse
@@ -97,6 +97,21 @@ class Player:
     def tap(self, number):
         self.page.locator(".card").filter(has_text=re.compile(f"^{number}$")).click()
 
+    def hold(self, selector, ms=1800):
+        page = self.page
+        page.hover(selector)
+        if self.view == "pc":
+            page.mouse.down()
+            page.wait_for_timeout(ms)
+            page.mouse.up()
+        else:
+            # A real finger: lifting it clicks what is under it by then.
+            box, touch = page.locator(selector).bounding_box(), page.context.new_cdp_session(page)
+            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}]})
+            page.wait_for_timeout(ms)
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(250)
+
 
 def dig(p, stage):
     page = p.page
@@ -158,6 +173,39 @@ def dig(p, stage):
     s = p.save()
     p.check(len(s["dinos"]) == 2 and s["solved"] == 5 and s["clears"][str(stage)] == 1 and s["streak"] == 4 and sum(s["misses"].values()) == 2, f"the save after the first egg: {s}")
     page.wait_for_timeout(1300)
+
+
+def slip(p):
+    """Ten right in a row, one wrong answer, and home without the right one."""
+    page = p.page
+    page.click(".menu .dig")
+    p.at("stages")
+    page.click(".level:nth-child(1)")
+    p.at("play")
+    q = p.ready()
+    places = "[...document.querySelectorAll('.card')].map(c => { const r = c.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) })"
+    before, wrong = page.evaluate(places), next(n for n in q["cards"] if n != q["answer"])
+    p.tap(wrong)
+    p.ready()
+    p.look("gone")
+    p.check(not page.locator(".card.wrong").is_visible() and page.locator(".card:visible").count() == 3, "the wrong card is gone")
+    p.check(page.evaluate("getComputedStyle(document.querySelector('.card.wrong')).opacity") == "0", "nothing of it is left to see")
+    p.check(page.get_by_role("button", name=str(wrong), exact=True).count() == 0, "nor to hear for a screen reader")
+    p.check(page.evaluate(places) == before, "the other cards stay where they were")
+    x, y, w, h = before[q["cards"].index(wrong)]
+    page.mouse.click(x + w / 2, y + h / 2)
+    s, key = p.save(), f"{q['a']}{'+' if q['plus'] else '-'}{q['b']}"
+    p.check((s["streak"], s["best"], s["misses"], s["solved"]) == (0, 10, {key: 1}, 41), f"the wrong answer is kept at once: {s}")
+    p.check(s["recent"][-1:] == [key], "the next round does not begin with the sum that was left")
+    page.click(".bar .round")
+    p.at("home")
+    p.hold(".gate")
+    p.at("grownup")
+    p.check(page.locator(".sheet li").all_text_contents() == [key.replace("+", "＋").replace("-", "－")], "and the parents see it")
+    p.look("slip-adult")
+    page.reload()
+    p.at("home")
+    p.check((p.save()["streak"], p.save()["misses"]) == (0, {key: 1}), "also after a restart")
 
 
 def fight(p, first):
@@ -235,20 +283,7 @@ def adult(p):
     page.wait_for_timeout(400)
     p.check(p.shows("home"), "a short touch does not open the parents' page")
 
-    def hold(selector, ms=1800):
-        page.hover(selector)
-        if p.view == "pc":
-            page.mouse.down()
-            page.wait_for_timeout(ms)
-            page.mouse.up()
-        else:
-            # A real finger: lifting it clicks what is under it by then.
-            box, touch = page.locator(selector).bounding_box(), page.context.new_cdp_session(page)
-            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}]})
-            page.wait_for_timeout(ms)
-            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        page.wait_for_timeout(250)
-
+    hold = p.hold
     hold(".gate", 800)
     p.check(p.shows("home"), "nor does half a hold")
     hold(".gate")
@@ -333,7 +368,7 @@ FULL = {"dinos": {i: {"normal": 1, "rare": 1} for i in ALL}, "partner": {"id": "
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("parts", nargs="*", default=["dig", "fight", "book", "adult", "offline", "sound"])
+    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "book", "adult", "offline", "sound"])
     a.add_argument("--views", default="pc,tate,yoko")
     a.add_argument("--shots")
     a.add_argument("--site", default=str(ROOT / "docs"))
@@ -349,10 +384,10 @@ if __name__ == "__main__":
                     if part == "sound" or (part == "offline" and n):
                         continue
                     for turn in range(2 if part == "fight" else 1):
-                        save = None if part == "dig" else {**FULL, "medals": turn, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else FULL
+                        save = None if part == "dig" else {**FULL, "streak": 10, "best": 10, "misses": {}} if part == "slip" else {**FULL, "medals": turn, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else FULL
                         p = Player(browser, url, view, shots, save)
                         try:
-                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "fight": lambda: fight(p, turn), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
+                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
                         except Exception as e:
                             p.errors.append(f"{view} {part}: {e}")
                             if shots:

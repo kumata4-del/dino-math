@@ -1,7 +1,7 @@
 import type { App, Life } from '../app.ts'
 import { hintFor } from '../core/hint.ts'
 import { choicesFor, makeRound, type Question, type StageId } from '../core/questions.ts'
-import { solved } from '../core/save.ts'
+import { asked, missed, solved } from '../core/save.ts'
 import { play } from '../sound.ts'
 import { h, shout } from './dom.ts'
 
@@ -40,6 +40,8 @@ function eggs(q: Question): HTMLElement {
 export async function quiz(app: App, life: Life, panel: HTMLElement, view: HTMLElement, stage: StageId, count: number, right: (nth: number) => Promise<void>, wrong: () => void): Promise<void> {
   const { save } = app
   for (const [i, q] of makeRound(stage, save.level, count, Math.random, save.recent).entries()) {
+    asked(save, q)
+    app.keep()
     const misses = await ask(app, life, panel, view, q, wrong)
     solved(save, q, misses, new Date())
     app.keep()
@@ -81,6 +83,8 @@ function ask(app: App, life: Life, panel: HTMLElement, view: HTMLElement, q: Que
         return done(misses)
       }
       misses++
+      missed(app.save, q)
+      app.keep()
       card.classList.add('wrong')
       card.disabled = true
       play('wrong')
