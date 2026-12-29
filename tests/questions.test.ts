@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { hintFor } from '../src/core/hint.ts'
-import { BORROWS, CARRIES, choicesFor, keyOf, makeRound, poolFor, STAGES, SUMS, TAKES, type Level, type Question } from '../src/core/questions.ts'
+import { BORROWS, CARRIES, choicesFor, HOLES, keyOf, makeRound, poolFor, STAGES, SUMS, TAKES, type Level, type Question } from '../src/core/questions.ts'
+import { dice } from './dice.ts'
 
 const LEVELS: Level[] = ['easy', 'normal', 'hard']
-const EVERY = [...SUMS, ...CARRIES, ...TAKES, ...BORROWS]
-/** Numbers that look random and are the same each time. */
-export const dice = (seed: number) => () => (seed = (Math.imul(seed, 48271) >>> 0) % 2147483647) / 2147483647
+const EVERY = [...SUMS, ...CARRIES, ...TAKES, ...BORROWS, ...HOLES]
 
 test('every question is right and in the range of its stage', () => {
-  for (const q of EVERY) assert.equal(q.answer, q.op === '+' ? q.a + q.b : q.a - q.b, keyOf(q))
+  for (const q of EVERY) assert.equal(q.answer, q.hole ? q.a : q.op === '+' ? q.a + q.b : q.a - q.b, keyOf(q))
+  assert.deepEqual(HOLES.map(q => [q.answer + q.b, keyOf(q)]), SUMS.map(q => [q.a + q.b, `?+${q.b}=${q.answer}`]))
   for (const q of [...SUMS, ...TAKES]) assert.ok(q.a >= 1 && q.b >= 1 && Math.max(q.a, q.answer) <= 10 && q.answer >= 1, keyOf(q))
   assert.deepEqual([SUMS, CARRIES, TAKES, BORROWS].map(p => p.length), [45, 36, 45, 36])
 })
@@ -26,7 +26,7 @@ test('each stage asks what it promises', () => {
     1: { easy: [[SUMS, 2, 5]], normal: [[SUMS, 2, 10]], hard: [[SUMS, 6, 10]] },
     2: { easy: [[CARRIES, 11, 13]], normal: [[CARRIES, 11, 18]], hard: [[CARRIES, 13, 18]] },
     3: { easy: [[TAKES, 1, 9]], normal: [[TAKES, 1, 9], [TAKES, 1, 9], [TAKES, 1, 9], [BORROWS, 2, 9], [BORROWS, 2, 9], [BORROWS, 2, 9], [BORROWS, 2, 9]], hard: [[BORROWS, 2, 9]] },
-    4: { easy: [[SUMS, 2, 10], [TAKES, 1, 9]], normal: [[SUMS, 2, 10], [TAKES, 1, 9], [CARRIES, 11, 18], [BORROWS, 2, 9]], hard: [[CARRIES, 11, 18], [BORROWS, 2, 9]] },
+    4: { easy: [[SUMS, 2, 10], [TAKES, 1, 9]], normal: [[SUMS, 2, 10], [TAKES, 1, 9], [CARRIES, 11, 18], [BORROWS, 2, 9]], hard: [[CARRIES, 11, 18], [BORROWS, 2, 9], [HOLES, 1, 9]] },
   }
   for (const stage of STAGES) for (const level of LEVELS) for (let place = 0; place < 7; place++) {
     const row = table[stage][level], [kind, least, most] = row[place % row.length], pool = poolFor(stage, level, place), answers = pool.map(q => q.answer)
@@ -61,6 +61,14 @@ test('the first sum of a round is never the one just asked, and has another answ
   }
 })
 
+test('when a small stock of sums is used up, those come back that were asked longest ago', () => {
+  const random = dice(8), pool = poolFor(1, 'easy', 0).map(keyOf), half = Math.ceil(pool.length / 2)
+  for (let i = 0; i < 300; i++) {
+    const [first] = makeRound(1, 'easy', 1, random, pool)
+    assert.ok(pool.indexOf(keyOf(first)) < half + 1, `${keyOf(first)} of ${pool}`)
+  }
+})
+
 test('four different choices close to the answer hold it, for answers of 3 to 17 in any place equally often', () => {
   const random = dice(11), places = new Map<number, number[]>()
   for (const q of EVERY) for (let i = 0; i < 400; i++) {
@@ -85,6 +93,7 @@ test('the eggs of a hint are as many as the answer, and ten make a full box', ()
     assert.ok(boxes.every(b => b.length === 10))
     assert.equal(count(q, 'first', 'second'), q.answer, keyOf(q))
     if (q.op === '+') assert.equal(count(q, 'first'), q.a)
+    if (q.hole) assert.deepEqual([count(q, 'known'), count(q, 'empty')], [q.b, 10 - q.a - q.b])
     if (q.op === '-') assert.deepEqual([count(q, 'gone'), count(q, 'first', 'second', 'gone')], [q.b, q.a], keyOf(q))
     assert.equal(boxes.length, Math.max(q.a, q.answer) > 10 ? 2 : 1)
     if (boxes.length === 2) assert.ok(!boxes[0].includes('empty'), 'the first box is full')
@@ -94,5 +103,6 @@ test('the eggs of a hint are as many as the answer, and ten make a full box', ()
   assert.equal(words(3, '+', 4), '3こと 4こ。ぜんぶで なんこ？')
   assert.equal(words(7, '+', 5), '10こと あと 2こ。ぜんぶで なんこ？')
   assert.equal(words(7, '-', 5), '5こ とると のこりは なんこ？')
-  assert.equal(words(14, '-', 8), '10こから 8こ とって、あと 4こ。ぜんぶで なんこ？')
+  assert.equal(hintFor(HOLES.find(q => keyOf(q) === '?+3=8')!).words, '3こ あるよ。8こに するには あと なんこ？')
+  assert.equal(words(14, '-', 8), '10こから 8こ とるよ。のこりと 4こを あわせて なんこ？')
 })

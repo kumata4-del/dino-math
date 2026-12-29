@@ -77,9 +77,7 @@ export class App {
     })
   }
 
-  keep(): void {
-    store(this.save)
-  }
+  keep = (): void => store(this.save)
   /** Something new to press has appeared: touches rest for a moment. */
   rest(ms: number): void {
     const waiting = this.deaf === Infinity

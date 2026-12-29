@@ -1,11 +1,11 @@
 import { kindOf, titleOf, type Screen } from '../app.ts'
-import { LOGO } from '../brand.ts'
+import { ABOUT, LOGO } from '../brand.ts'
 import { play, roar } from '../sound.ts'
 import { aura, breath, room } from './actors.ts'
 import { book } from './book.ts'
 import { h, picture, shout } from './dom.ts'
 import { gate } from './grownup.ts'
-import { stages } from './stages.ts'
+import { genres } from './stages.ts'
 
 /** The front screen: the partner in the open, and three things to do. */
 export const home: Screen = (app, root, life) => {
@@ -13,9 +13,9 @@ export const home: Screen = (app, root, life) => {
   root.dataset.screen = 'home'
   stage.place('mori')
   const view = h('button.view', { 'aria-label': titleOf(id, rare) })
-  const open = (mode: 'dig' | 'fight') => () => (play('tap'), app.go(stages(mode)))
+  const open = (mode: 'dig' | 'fight') => () => (play('tap'), app.go(genres(mode)))
   root.append(
-    h('header.bar', {}, gate(app), h('h1.logo', {}, ...LOGO.map(line => h('span', {}, line))), app.speaker()),
+    h('header.bar', {}, gate(app), h('h1.logo', {}, ...LOGO.map(line => h('span', {}, line)), h('small', {}, ABOUT)), app.speaker()),
     view,
     h('nav.menu', {},
       h('button.big.dig', { onclick: open('dig') }, picture('egg'), 'たまご はっくつ', save.shiny > 0 && h('em', {}, 'キラキラ')),

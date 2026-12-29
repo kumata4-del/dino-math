@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { brotliDecompressSync } from 'node:zlib'
+import { BRAND } from '../src/brand.ts'
+import { KANJI } from '../src/core/kanji.ts'
 import { SPECIES } from '../src/dino/species.ts'
 
 /** The characters a woff2 file can really draw, read from its cmap table. */
@@ -45,14 +47,23 @@ test('the bundled typeface draws every character of every text', () => {
   for (const f of sources) assert.deepEqual(words(readFileSync(f, 'utf8')).filter(c => !have.has(c.codePointAt(0)!)), [], `${f}: run tools/make_fonts.py`)
 })
 
+test('all 80 kanji of the first school year, every kana and every sign are in the bundled typeface', () => {
+  const have = drawn('src/assets/fonts/maru.woff2'), first = '一二三四五六七八九十日月火水木土山川田石空雨天気花草竹林森犬虫貝人口目耳手足大小上下左右中赤青白百千円年王玉金糸音力夕早名文字学校先生本車休見立出入町村正男女子'
+  assert.deepEqual([...first].sort(), KANJI.map(k => k.char).sort())
+  const kana = [...Array(0x3097 - 0x3041).keys()].flatMap(i => [i + 0x3041, i + 0x30a1]).map(c => String.fromCodePoint(c)).join('')
+  assert.deepEqual([...first, ...kana, ...'ー、。「」！？・＋－＝□×％0123456789'].filter(c => !have.has(c.codePointAt(0)!)), [])
+})
+
 test('the heavy typeface draws the logo and every shout', () => {
   const have = drawn('src/assets/fonts/dela.woff2')
   const lines = ['quiz', 'fight', 'dig', 'home', 'book'].flatMap(f => readFileSync(`src/ui/${f}.ts`, 'utf8').split('\n')).filter(l => /shout\(|GOOD =|'roar', '/.test(l))
-  const loud = [...lines.flatMap(l => [...l.matchAll(/['`]([^'`]*[ぁ-ヶ][^'`]*)['`]/g)].map(m => m[1])), ...SPECIES.flatMap(s => s.moves.map(m => m.name)), readFileSync('src/brand.ts', 'utf8').split('LOGO')[1], '0123456789']
+  const loud = [...lines.flatMap(l => [...l.matchAll(/['`]([^'`]*[ぁ-ヶ][^'`]*)['`]/g)].map(m => m[1])), ...SPECIES.flatMap(s => s.moves.map(m => m.name)), 'きょうりゅう クエスト', BRAND, '0123456789']
   assert.ok(loud.length > 40, `${loud.length}`)
   assert.deepEqual(words(loud.join('')).filter(c => !have.has(c.codePointAt(0)!)), [])
 })
 
-test('a child meets no kanji: only the page for parents has any', () => {
-  for (const f of sources) if (!f.endsWith('grownup.ts')) assert.deepEqual(readFileSync(f, 'utf8').match(/[々〇\u4e00-\u9fff]/g), null, f)
+test('a child meets no kanji outside of かんじ, and there only the 80 of the first school year', () => {
+  const kanji = /[々〇\u3400-\u9fff\uf900-\ufaff]/gu, first = KANJI.map(k => k.char)
+  for (const f of sources) if (f.endsWith('kanji.ts')) assert.deepEqual(readFileSync(f, 'utf8').match(kanji)!.filter(c => !first.includes(c)), [])
+  else if (!f.endsWith('grownup.ts')) assert.deepEqual(readFileSync(f, 'utf8').match(kanji), null, f)
 })

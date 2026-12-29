@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
-import { BRAND } from './src/brand.ts'
+import { ABOUT, BRAND } from './src/brand.ts'
 
 /** The page may load its own files and nothing else, so nothing can leave the device. */
 const POLICY = ["default-src 'none'", "script-src 'self'", "connect-src 'self'", "img-src 'self' data:", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "worker-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'"].join('; ')
@@ -39,7 +39,7 @@ const offline: Plugin = {
   writeBundle({ dir }) {
     const icon = (size: number, purpose: string) => ({ src: `icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose })
     writeFileSync(join(dir!, 'app.webmanifest'), JSON.stringify({
-      name: BRAND, short_name: BRAND, lang: 'ja', start_url: './', scope: './', display: 'fullscreen', background_color: '#1d3324', theme_color: '#1d3324', icons: [icon(192, 'any'), icon(512, 'any'), icon(512, 'maskable')],
+      name: BRAND, short_name: BRAND, description: ABOUT, lang: 'ja', start_url: './', scope: './', display: 'fullscreen', background_color: '#1d3324', theme_color: '#1d3324', icons: [icon(192, 'any'), icon(512, 'any'), icon(512, 'maskable')],
     }))
     const list: Record<string, string> = {}
     for (const name of readdirSync(dir!, { recursive: true, encoding: 'utf8' }).map(n => n.replaceAll('\\', '/')).sort()) {

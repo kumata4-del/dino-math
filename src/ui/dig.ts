@@ -1,6 +1,6 @@
 import { kindOf, modelOf, titleOf, type Screen } from '../app.ts'
 import { hatch, POWER } from '../core/egg.ts'
-import type { StageId } from '../core/questions.ts'
+import type { Course } from '../core/course.ts'
 import { SPECIES } from '../dino/species.ts'
 import { Egg } from '../scene/egg.ts'
 import { play, roar } from '../sound.ts'
@@ -11,7 +11,7 @@ import { quiz } from './quiz.ts'
 import { finish } from './stages.ts'
 
 /** Five right answers hatch the egg. */
-export const dig = (id: StageId): Screen => (app, root, life) => {
+export const dig = (id: Course): Screen => (app, root, life) => {
   const { save, stage } = app, shiny = save.shiny > 0
   root.dataset.screen = 'play'
   stage.place('mori')

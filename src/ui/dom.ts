@@ -12,6 +12,16 @@ export function h<K extends keyof HTMLElementTagNameMap>(what: K | `${K}.${strin
   return el
 }
 
+/** Keeps the little word after 」 on the same line. */
+export const glued = (text: string) => text.replace(/」(?=[ぁ-ん])/g, '」\u2060')
+
+/** An element with a drawing of src/ui/boards.ts inside. The addresses of the posters are known only to the page. */
+export function drawn(what: 'div' | `div.${string}`, html: string, poster: (id: string, rare: boolean) => string): HTMLElement {
+  const box = h(what)
+  box.innerHTML = glued(html).replace(/poster:([a-z]+)(-rare)?/g, (_, id: string, rare?: string) => poster(id, !!rare))
+  return box
+}
+
 const PICTURES = {
   home: '<path d="M4 15 16 4l12 11v12a2 2 0 0 1-2 2h-6v-8h-8v8H6a2 2 0 0 1-2-2z" fill="currentColor"/>',
   sound: '<path d="M4 12h6l8-7v22l-8-7H4z" fill="currentColor"/><path d="M22 11q4 5 0 10M25.500 7q8 9 0 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',

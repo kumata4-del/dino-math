@@ -1,11 +1,12 @@
 """Plays the built game in real Chrome. One job at a time on this PC: the lock is in chrome.py.
 
-  python -X utf8 tests/e2e.py                        everything (about four minutes)
+  python -X utf8 tests/e2e.py                        everything (about ten minutes)
   python -X utf8 tests/e2e.py dig --views tate       one part on one screen
   python -X utf8 tests/e2e.py --shots work/shots     keeps a picture of every screen
 
-Parts: dig (sums, hint, hatching), slip (a wrong answer, then home), fight (attack to victory), book (album, partner, rare colours), adult (parents'
-page, reset), offline (no connection), sound (every noise is there and not too loud).
+Parts: dig (sums, hint, hatching), slip (a wrong answer, then home), fight (attack to victory), genres (an egg with each of the other genres and with
+the mix, a battle with one of them), hole (a sum like ？＋3＝8, which only the mix has), book (album, partner, rare colours), adult (parents' page, genres on and off, reset), offline (no connection),
+sound (every noise is there and not too loud). All but dig begin with a save of version 1.0.0, from before there were genres.
 """
 import argparse
 import json
@@ -13,44 +14,22 @@ import pathlib
 import re
 import sys
 
-from chrome import ROOT, VIEWS, chrome, open_page, site
+from chrome import LAYOUT, ROOT, VIEWS, chrome, open_page, site
 
 sys.path.insert(0, str(ROOT / "tools"))
 GPU = ("--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-gpu")
+GENRES = ["space", "info", "search", "kanji", "words", "all"]
+STAGES = ["10までの たしざん", "くりあがりの たしざん", "ひきざん"]
+PUZZLES = {
+    "space:blocks": "積み木の数", "space:piece": "形合わせ", "space:sky": "上から見た形", "space:shade": "影当て", "space:island": "島の地図", "space:mirror": "鏡うつし",
+    "info:row": "並びの決まり", "info:grow": "数の並び", "info:clues": "比べっこ推理", "info:scale": "天びん", "info:graph": "グラフ",
+    "search:maze": "迷路", "search:vines": "あみだくじ", "search:arrows": "矢印の道", "search:latin": "マス目のパズル", "search:pair": "合わせていくつ",
+    "words:blank": "文の穴うめ", "words:chain": "しりとり", "words:story": "お話の読み取り",
+}
 ALL = ["trex", "tricera", "stego", "spino", "brachio", "ptera", "ankylo", "raptor", "mosa", "pachy", "carno", "para", "therizino", "dilopho"]
 
-# Everything that is wrong with the way the screen is laid out.
-LAYOUT = """() => {
-  const out = [], W = innerWidth, H = innerHeight, screen = document.querySelector('#app').dataset.screen
-  // A shouted word swings out for a moment.
-  for (const e of document.querySelectorAll('#app:not(:has(.shout)), .sheet, .panel, .shelf, .levels, .menu')) if (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) out.push(`does not fit: ${e.id || e.className} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`)
-  const words = []
-  const walk = document.createTreeWalker(document.querySelector('#app'), NodeFilter.SHOW_TEXT)
-  while (walk.nextNode()) {
-    const node = walk.currentNode, el = node.parentElement
-    if (!node.data.trim() || el.closest('.shout') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
-    const range = document.createRange(); range.selectNodeContents(node)
-    for (const r of range.getClientRects()) words.push({ text: node.data, el, r })
-  }
-  for (const { text, el, r } of words) {
-    if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) out.push(`off the screen: ${text}`)
-    const box = el.closest('button, .sum, .hint, .panel, .sheet')?.getBoundingClientRect()
-    if (box && (r.left < box.left - 1 || r.right > box.right + 1)) out.push(`sticks out of its box: ${text}`)
-  }
-  words.forEach((a, i) => words.slice(i + 1).forEach(b => {
-    const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
-    if (a.el !== b.el && w > 2 && h > Math.min(a.r.height, b.r.height) * .3) out.push(`on top of each other: ${a.text} / ${b.text}`)
-  }))
-  for (const b of document.querySelectorAll('button')) {
-    const r = b.getBoundingClientRect(), least = b.matches('.card, .level, .menu button, .entry') ? 64 : b.matches('.slot') ? 26 : 44
-    if (r.width && (r.width < least || r.height < least - .5)) out.push(`too small to touch: ${b.textContent || b.ariaLabel} ${r.width | 0}x${r.height | 0}`)
-    if (r.width && !b.matches('.slot') && (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1)) out.push(`button off the screen: ${b.textContent || b.ariaLabel}`)
-  }
-  for (const i of document.images) if (i.complete && !i.naturalWidth) out.push(`no picture: ${i.src}`)
-  return out.map(x => `${screen}: ${x}`)
-}"""
-SUM = """() => { const [a, b] = [...document.querySelectorAll('.sum span')].map(e => +e.textContent), plus = document.querySelector('.sum i').textContent === '＋'
-  return { a, b, plus, answer: plus ? a + b : a - b, cards: [...document.querySelectorAll('.card')].map(c => +c.textContent), hint: !!document.querySelector('.hint') } }"""
+SUM = """() => { const [a, b] = [...document.querySelectorAll('.sum span')].map(e => +e.textContent), plus = document.querySelector('.sum i').textContent === '＋', hole = document.querySelector('.sum').firstElementChild.matches('.answer')
+  return { a, b, plus, hole, answer: hole ? b - a : plus ? a + b : a - b, cards: [...document.querySelectorAll('.card')].map(c => +c.textContent), hint: !!document.querySelector('.hint') } }"""
 
 
 class Player:
@@ -89,10 +68,51 @@ class Player:
     def save(self):
         return json.loads(self.page.evaluate("localStorage.getItem('dino-math')"))
 
+    def open(self, mode, genre, stage=None):
+        self.page.click(f".menu .{mode}")
+        self.at("genres")
+        self.page.click(f".genre.{genre}")
+        if stage:
+            self.at("stages")
+            self.page.click(f".level:nth-child({stage})")
+        self.at("play")
+
     def ready(self):
-        self.until("!!document.querySelector('.card:not(:disabled)') && !document.querySelector('.answer.right')", "the next sum")
+        self.until("!!document.querySelector('.card:not(:disabled)') && !document.querySelector('.card.right')", "the next question")
         self.page.wait_for_timeout(400)
-        return self.page.evaluate(SUM)
+        return self.page.evaluate(SUM) if self.page.locator(".sum").count() else None
+
+    def solve(self, name="", hint=False):
+        """Any question, by trying one card after the other. Returns what kind it was and how many wrong ones it took."""
+        q, page = self.ready(), self.page
+        if q:
+            self.tap(q["answer"])
+            return "sum", 0
+        kind, cards = page.locator(".board").get_attribute("data-kind"), page.locator(".card")
+        # The poster of a dinosaur may still be on its way.
+        page.wait_for_timeout(250)
+        self.look(f"{name}-{kind}")
+        if hint:
+            page.click(".help")
+            page.wait_for_timeout(500)
+            self.look(f"{name}-{kind}-hint")
+            self.check(page.locator(".hint p").count() == 1 and page.locator(".help").is_disabled(), f"a hint for {kind}")
+        for n in range(4):
+            before = sum(self.save()["misses"].values())
+            cards.nth(n).click()
+            if page.locator(".card.right").count():
+                # When the card has stopped to jump, before a low screen puts the board away.
+                page.wait_for_timeout(430)
+                self.look(f"{name}-{kind}-right")
+                self.check(page.locator(".flower").count() == 1, f"a flower for {kind}")
+                return kind, n
+            self.check(sum(self.save()["misses"].values()) == before + 1, f"a wrong answer to {kind} is kept at once")
+            self.ready()
+            self.check(page.locator(".card:visible").count() == 3 - n, f"the wrong card of {kind} is gone")
+            if n == 1:
+                page.wait_for_timeout(300)
+                self.check(page.locator(".hint p").count() == 1, f"the hint for {kind} after two wrong answers")
+        self.check(False, f"no card is right: {kind}")
 
     def tap(self, number):
         self.page.locator(".card").filter(has_text=re.compile(f"^{number}$")).click()
@@ -123,11 +143,17 @@ def dig(p, stage):
     for _ in range(2):
         page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
         page.wait_for_timeout(120)
+    p.at("genres")
+    p.look("genres")
+    p.check(page.locator(".genre span:not(.stars)").all_text_contents() == ["ぜんぶ", "けいさん", "くうかん", "じょうほう", "たんさく", "かんじ", "こくご"], "seven ways to play")
+    page.click(".genre.calc")
     p.at("stages")
     p.look("stages")
+    p.check(page.locator(".level span:not(.stars)").all_text_contents()[:3] == STAGES, "the names of the stages")
     page.click(f".level:nth-child({stage})")
     p.at("play")
     q = p.ready()
+    p.check((q["plus"], q["answer"] > 10) == [(True, False), (True, True), (False, False)][stage - 1], f"stage {stage} asks {q}")
     page.wait_for_timeout(500)
     p.look("sum")
     wrong = [n for n in q["cards"] if n != q["answer"]]
@@ -171,17 +197,14 @@ def dig(p, stage):
     page.wait_for_timeout(1100)
     p.look("born")
     s = p.save()
-    p.check(len(s["dinos"]) == 2 and s["solved"] == 5 and s["clears"][str(stage)] == 1 and s["streak"] == 4 and sum(s["misses"].values()) == 2, f"the save after the first egg: {s}")
+    p.check(len(s["dinos"]) == 2 and s["solved"] == 5 and s["clears"][str(stage)] == 1 and s["tally"]["calc"] == {"solved": 5, "right": 4, "wrong": 1} and s["streak"] == 4 and sum(s["misses"].values()) == 2, f"the save after the first egg: {s}")
     page.wait_for_timeout(1300)
 
 
 def slip(p):
     """Ten right in a row, one wrong answer, and home without the right one."""
     page = p.page
-    page.click(".menu .dig")
-    p.at("stages")
-    page.click(".level:nth-child(1)")
-    p.at("play")
+    p.open("dig", "calc", 1)
     q = p.ready()
     places = "[...document.querySelectorAll('.card')].map(c => { const r = c.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) })"
     before, wrong = page.evaluate(places), next(n for n in q["cards"] if n != q["answer"])
@@ -201,7 +224,7 @@ def slip(p):
     p.at("home")
     p.hold(".gate")
     p.at("grownup")
-    p.check(page.locator(".sheet li").all_text_contents() == [key.replace("+", "＋").replace("-", "－")], "and the parents see it")
+    p.check(page.locator(".worst li span").all_text_contents() == [key.replace("+", "＋").replace("-", "－")], "and the parents see it")
     p.look("slip-adult")
     page.reload()
     p.at("home")
@@ -210,10 +233,7 @@ def slip(p):
 
 def fight(p, first):
     page, before = p.page, p.save()
-    page.click(".menu .fight")
-    p.at("stages")
-    page.click(".level:nth-child(1)")
-    p.at("play")
+    p.open("fight", "calc", 1)
     page.wait_for_timeout(700)
     p.look(f"foe{first}")
     count = page.locator(".hearts i").count()
@@ -238,6 +258,82 @@ def fight(p, first):
     after = p.save()
     p.check(after["medals"] == before["medals"] + 1 and after["shiny"] == before.get("shiny", 0) + 1, "medal and glittering egg")
     p.check(page.locator(".hearts .gone").count() == count, "all hearts gone")
+    # Two rounds of sums before the first battle: no star for this stage, but the first one more on the card of けいさん.
+    p.check(page.locator(".prize", has_text="ほしを ゲット").count() == (not first), "a star when there is a new one")
+
+
+def genres(p):
+    page, kinds, slips = p.page, {}, 0
+    for genre in GENRES:
+        before = p.save()
+        p.open("dig", genre)
+        for i in range(5):
+            kind, n = p.solve(f"{genre}{i}", hint=i == 0)
+            slips += n > 0
+            kinds.setdefault(genre, []).append(kind)
+        p.at("born")
+        p.until("!!document.querySelector('.news')", "the news")
+        s = p.save()
+        solved, right, wrong = (sum(t[k] for t in s["tally"].values()) for k in ("solved", "right", "wrong"))
+        p.check(s["solved"] == solved == before["solved"] + 5 and s["clears"][genre] == 1 and wrong == slips and right + wrong == solved - 41, f"the save after {genre}: {s}")
+        page.wait_for_timeout(1300)
+        page.click(".bar .round")
+        p.at("home")
+    p.check(all(len(set(k)) > 1 for g, k in kinds.items()), f"not five times the same: {kinds}")
+    # A battle, too: here the board has to share the screen with two dinosaurs.
+    p.open("fight", ["words", "space", "search"][list(VIEWS).index(p.view)])
+    count = page.locator(".hearts i").count()
+    for i in range(count):
+        p.solve(f"battle{i}", hint=i == 1)
+        if i < 2:
+            page.wait_for_timeout(1130)
+            p.look(f"battle{i}-attack")
+    p.at("born")
+    p.until("!!document.querySelector('.news')", "the medal")
+    page.wait_for_timeout(1400)
+    p.look("battle-won")
+    page.click(".bar .round")
+    p.at("home")
+    p.hold(".gate")
+    p.at("grownup")
+    p.look("adult-genres")
+    page.evaluate("document.querySelector('.sheet').scrollTo(0, 1e4)")
+    p.look("adult-genres-end")
+    s = p.save()
+    want = [x for t in s["tally"].values() for x in (f"{100 * t['right'] // (t['right'] + t['wrong'])}%" if t["right"] + t["wrong"] else "まだ", f"{t['solved']}問")]
+    p.check(page.locator(".meter b").all_text_contents() == want, f"the numbers of each genre: {want}")
+    p.check(page.evaluate("[...document.querySelectorAll('.meter.share')].map(m => Math.round(100 * m.style.getPropertyValue('--share')))") == [round(100 * t["right"] / max(1, t["right"] + t["wrong"])) for t in s["tally"].values()], "and the length of the bars")
+    shown, hard = page.locator(".worst li span").all_text_contents(), {g: sorted((n for k, n in s["misses"].items() if (k.split(":")[0] if ":" in k else "calc") == g), reverse=True)[:4] for g in s["tally"]}
+    p.check(len(shown) == sum(map(len, hard.values())), f"what went wrong, by genre: {shown}")
+    p.check(all(PUZZLES[k] in shown for k, n in s["misses"].items() if k in PUZZLES and n > (hard[k.split(":")[0]] + [0] * 4)[3]), f"the names of the puzzles: {shown} / {s['misses']}")
+
+
+def hole(p):
+    """？＋2＝9: with this die the mix begins with it."""
+    page = p.page
+    page.evaluate("Math.random = () => 0.9")
+    p.open("dig", "all")
+    q = p.ready()
+    p.check(q["hole"] and (q["a"], q["b"]) == (2, 9), f"a sum with a hole: {q}")
+    p.look("hole")
+    p.tap(next(n for n in q["cards"] if n != q["answer"]))
+    p.ready()
+    page.click(".help")
+    page.wait_for_timeout(1500)
+    p.look("hole-hint")
+    eggs = page.locator(".slot.first")
+    p.check(eggs.count() == q["answer"] and page.locator(".slot.known").count() == q["a"], "the eggs that are there and those that are missing")
+    p.tap(q["answer"])
+    page.wait_for_timeout(500)
+    p.look("hole-right")
+    p.ready()
+    s = p.save()
+    p.check((s["misses"].get("?+2=9"), s["tally"]["calc"]) == (1, {"solved": 42, "right": 0, "wrong": 1}), f"the save after a hole: {s}")
+    page.click(".bar .round")
+    p.at("home")
+    p.hold(".gate")
+    p.at("grownup")
+    p.check("□＋2＝9" in page.locator(".worst li span").all_text_contents(), "and the parents see it")
 
 
 def book(p):
@@ -297,7 +393,31 @@ def adult(p):
     p.at("home")
     hold(".gate")
     p.at("grownup")
-    p.check(page.locator(".sheet li").all_text_contents() == ["7＋5", "13－5", "8＋6"], "the hard sums, worst first")
+    p.check(page.locator(".worst li span").all_text_contents() == ["7＋5", "13－5", "8＋6"], "the hard sums, worst first")
+    p.check(page.locator(".meter b").all_text_contents() == ["まだ", "41問"] + ["まだ", "0問"] * 5, "what an old save knows belongs to the sums")
+    for name in ["計算", "空間認識", "探索", "漢字", "国語"]:
+        page.get_by_label(name, exact=True).uncheck()
+    p.check(p.save()["off"] == ["calc", "space", "search", "kanji", "words"], f"genres that are off: {p.save()['off']}")
+    page.get_by_label("情報読解", exact=True).click()
+    p.check(page.get_by_label("情報読解", exact=True).is_checked() and page.locator(".note").is_visible(), "one genre has to stay")
+    p.look("adult-one")
+    page.get_by_label("漢字", exact=True).check()
+    page.click(".bar .round")
+    p.at("home")
+    page.click(".menu .dig")
+    p.at("genres")
+    p.look("genres-two")
+    p.check(page.locator(".genre span:not(.stars)").all_text_contents() == ["ぜんぶ", "じょうほう", "かんじ"], "only what is on")
+    page.click(".genre.all")
+    p.at("play")
+    p.ready()
+    p.check(page.locator(".board").get_attribute("data-kind") in ("row", "clues", "graph", "grow", "read", "find"), "the mix asks only what is on")
+    page.go_back()
+    p.at("home")
+    hold(".gate")
+    p.at("grownup")
+    for name in ["計算", "空間認識", "探索", "国語"]:
+        page.get_by_label(name, exact=True).check()
     page.get_by_role("radio", name="むずかしい").check()
     page.get_by_role("radio", name="20秒でヒント").check()
     p.check((p.save()["level"], p.save()["timer"]) == ("hard", True), "the choices are kept")
@@ -305,10 +425,7 @@ def adult(p):
     # The clock only brings the eggs. Nothing is lost.
     page.click(".bar .round")
     p.at("home")
-    page.click(".menu .dig")
-    p.at("stages")
-    page.click(".level:nth-child(4)")
-    p.at("play")
+    p.open("dig", "calc", 4)
     p.ready()
     p.look("clock")
     p.check(page.locator(".clock").count() == 1, "the clock runs")
@@ -343,6 +460,10 @@ def offline(p):
     p.at("page")
     page.wait_for_timeout(900)
     p.look("offline-page")
+    page.go_back()
+    p.at("home")
+    p.open("dig", "kanji")
+    p.solve("offline", hint=True)
 
 
 def sound():
@@ -368,7 +489,7 @@ FULL = {"dinos": {i: {"normal": 1, "rare": 1} for i in ALL}, "partner": {"id": "
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "book", "adult", "offline", "sound"])
+    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "genres", "hole", "book", "adult", "offline", "sound"])
     a.add_argument("--views", default="pc,tate,yoko")
     a.add_argument("--shots")
     a.add_argument("--site", default=str(ROOT / "docs"))
@@ -384,10 +505,10 @@ if __name__ == "__main__":
                     if part == "sound" or (part == "offline" and n):
                         continue
                     for turn in range(2 if part == "fight" else 1):
-                        save = None if part == "dig" else {**FULL, "streak": 10, "best": 10, "misses": {}} if part == "slip" else {**FULL, "medals": turn, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else FULL
+                        save = None if part == "dig" else {**FULL, "streak": 10, "best": 10, "misses": {}} if part == "slip" else {**FULL, "medals": turn, "clears": {"1": 1 + 2 * turn, "2": 1}, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else {**FULL, "off": ["space", "info", "search", "words"]} if part == "hole" else FULL
                         p = Player(browser, url, view, shots, save)
                         try:
-                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
+                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "genres": lambda: genres(p), "hole": lambda: hole(p), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
                         except Exception as e:
                             p.errors.append(f"{view} {part}: {e}")
                             if shots:

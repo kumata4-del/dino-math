@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { kindOf, type Screen } from '../app.ts'
 import { bossFor, win } from '../core/battle.ts'
-import type { StageId } from '../core/questions.ts'
+import type { Course } from '../core/course.ts'
 import { ACTS, LANDS, type Act } from '../dino/moves.ts'
 import type { Dino } from '../dino/rig.ts'
 import { Meteor } from '../scene/meteor.ts'
@@ -16,7 +16,7 @@ import { finish } from './stages.ts'
 const MARKS: Partial<Record<Act, Mark>> = { bite: 'bite', claw: 'slash', kick: 'slash' }
 
 /** The partner against a meteor or a dark dinosaur. Only the enemy can lose. */
-export const fight = (id: StageId): Screen => (app, root, life) => {
+export const fight = (id: Course): Screen => (app, root, life) => {
   const { save, stage } = app, { partner } = save, kind = kindOf(partner.id), boss = bossFor(save.medals, partner.id)
   root.dataset.screen = 'play'
   stage.place('kazan')

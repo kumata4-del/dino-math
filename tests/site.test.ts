@@ -28,9 +28,11 @@ test('docs/ is what the present source builds to, without a connection', { skip 
 test('the site holds no address of another place, and its rules forbid one', { skip }, () => {
   const page = sent('./').toString()
   assert.equal(/Content-Security-Policy" content="([^"]*)"/.exec(page)?.[1], "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'")
+  assert.equal(BRAND, 'きょうりゅう クエスト')
+  assert.ok(readFileSync('README.md', 'utf8').startsWith(`# ${BRAND}\n`))
   assert.ok(page.includes(`<title>${BRAND}</title>`) && !page.includes('{{'))
   assert.doesNotMatch(page + sent(files('docs').find(f => f.endsWith('.css'))!), /https?:|\/\/[a-z]/)
-  assert.doesNotMatch(readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).map(f => readFileSync(join('src', f), 'utf8')).join(''), /https?:|['"`]\/\/|<a |h\('a'|href|location\.(assign|replace)|window\.open|sendBeacon|WebSocket/)
+  assert.doesNotMatch(readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).map(f => readFileSync(join('src', f), 'utf8')).join(''), /https?:|['"`]\/\/|<a |h\('a'|href(?!="poster:)|location\.(assign|replace)|window\.open|sendBeacon|WebSocket/)
   // The one address in the program is the name of XHTML, which three.js needs to make elements.
   const program = files('docs').filter(f => f.endsWith('.js') && f !== 'sw.js').map(f => sent(f).toString()).join('')
   assert.deepEqual([...new Set(program.match(/https?:\/\/[^"'`)\s]+/g))], ['http://www.w3.org/1999/xhtml'])

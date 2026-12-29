@@ -1,5 +1,7 @@
 import { SPECIES } from '../dino/species.ts'
-import { keyOf, STAGES, type Level, type Question, type StageId } from './questions.ts'
+import { COURSES, genreOf, isTopic, type Course, type Tally } from './course.ts'
+import type { Level } from './questions.ts'
+import { GENRES, type Genre, type Quiz } from './quiz.ts'
 
 export interface Owned { normal: number; rare: number }
 export interface Save {
@@ -8,11 +10,16 @@ export interface Save {
   /** questions solved in all, and on one day */
   solved: number
   day: { date: string; solved: number }
-  clears: Record<StageId, number>
+  /** finished rounds of each of the four stages of sums, of each other genre and of the mix */
+  clears: Record<Course, number>
+  /** how the questions of each genre went */
+  tally: Record<Genre, Tally>
+  /** genres that parents have turned off */
+  off: Genre[]
   /** right at the first try, one after the other */
   streak: number
   best: number
-  /** wrong answers for each question. A right one at the first try takes one away */
+  /** wrong answers for each sum, kanji, word or kind of puzzle. A right one at the first try takes one away */
   misses: Record<string, number>
   recent: string[]
   medals: number
@@ -26,8 +33,9 @@ export interface Save {
   timer: boolean
 }
 
+const each = <K extends string | number, V>(keys: K[], value: () => V) => Object.fromEntries(keys.map(k => [k, value()])) as Record<K, V>
 export const fresh = (): Save => ({
-  partner: { id: 'trex', rare: false }, dinos: { trex: { normal: 1, rare: 0 } }, solved: 0, day: { date: '', solved: 0 }, clears: { 1: 0, 2: 0, 3: 0, 4: 0 },
+  partner: { id: 'trex', rare: false }, dinos: { trex: { normal: 1, rare: 0 } }, solved: 0, day: { date: '', solved: 0 }, clears: each(COURSES, () => 0), tally: each(GENRES, () => ({ solved: 0, right: 0, wrong: 0 })), off: [],
   streak: 0, best: 0, misses: {}, recent: [], medals: 0, shiny: 0, dry: 0, muted: false, level: 'normal', timer: false,
 })
 
@@ -47,12 +55,24 @@ export function read(text: string | null): Save {
   if (!isObject(old)) return save
   for (const key of ['solved', 'streak', 'best', 'medals', 'shiny', 'dry'] as const) save[key] = count(old[key])
   if (isObject(old.day) && typeof old.day.date === 'string') save.day = { date: old.day.date, solved: count(old.day.solved) }
-  if (isObject(old.clears)) for (const stage of STAGES) save.clears[stage] = count(old.clears[stage])
+  if (isObject(old.clears)) for (const course of COURSES) save.clears[course] = count(old.clears[course])
   if (isObject(old.dinos)) for (const { id } of SPECIES) {
     const had = old.dinos[id]
     if (isObject(had) && count(had.normal) + count(had.rare)) save.dinos[id] = { normal: count(had.normal), rare: count(had.rare) }
   }
-  if (isObject(old.misses)) for (const [key, n] of Object.entries(old.misses)) if (/^\d{1,2}[+-]\d$/.test(key) && count(n)) save.misses[key] = count(n)
+  if (isObject(old.misses)) for (const [key, n] of Object.entries(old.misses)) if (isTopic(key) && count(n)) save.misses[key] = count(n)
+  if (isObject(old.tally)) {
+    for (const genre of GENRES) if (isObject(old.tally[genre])) {
+      const { solved, right, wrong } = old.tally[genre]
+      save.tally[genre] = { solved: count(solved), right: count(right), wrong: count(wrong) }
+    }
+  } else {
+    // From the time when there were only sums. Nobody noted then how many were right at once.
+    save.tally.calc.solved = save.solved
+  }
+  if (Array.isArray(old.off)) save.off = GENRES.filter(g => (old.off as unknown[]).includes(g))
+  // Something has to be left to play.
+  if (save.off.length === GENRES.length) save.off = []
   if (Array.isArray(old.recent)) save.recent = old.recent.filter(x => typeof x === 'string').slice(-RECENT)
   save.muted = old.muted === true
   save.timer = old.timer === true
@@ -91,27 +111,29 @@ export const solvedToday = (save: Save, now: Date) => (save.day.date === dayOf(n
 
 const RECENT = 12
 /** Notes a question that is shown, solved or not, so that it does not come again soon. */
-export function asked(save: Save, q: Question): void {
-  save.recent = [...save.recent, keyOf(q)].slice(-RECENT)
+export function asked(save: Save, { key }: Quiz): void {
+  save.recent = [...save.recent, key].slice(-RECENT)
 }
-/** Notes one wrong answer. At once, because the child may leave without the right one. */
-export function missed(save: Save, q: Question): void {
-  save.misses[keyOf(q)] = (save.misses[keyOf(q)] ?? 0) + 1
+/** Notes one wrong answer, the `first` one to this question or another. At once, because the child may leave without the right one. */
+export function missed(save: Save, { topic, genre }: Quiz, first: boolean): void {
+  save.misses[topic] = (save.misses[topic] ?? 0) + 1
+  if (first) save.tally[genre].wrong++
   save.streak = 0
 }
 /** Notes a question that was solved, after `wrong` wrong answers, which `missed` has counted already. */
-export function solved(save: Save, q: Question, wrong: number, now: Date): void {
-  const key = keyOf(q)
+export function solved(save: Save, { topic, genre }: Quiz, wrong: number, now: Date): void {
   save.day = { date: dayOf(now), solved: solvedToday(save, now) + 1 }
   save.solved++
+  save.tally[genre].solved++
   if (wrong) return
+  save.tally[genre].right++
   save.best = Math.max(save.best, ++save.streak)
-  if (save.misses[key] > 1) save.misses[key]--
-  else delete save.misses[key]
+  if (save.misses[topic] > 1) save.misses[topic]--
+  else delete save.misses[topic]
 }
 
-/** The questions that went wrong most, worst first. */
-export const hardest = (save: Save, n: number) => Object.entries(save.misses).sort((x, y) => y[1] - x[1]).slice(0, n).map(([key]) => key)
+/** What went wrong most in a genre, worst first. */
+export const hardest = (save: Save, genre: Genre, n: number) => Object.entries(save.misses).filter(([topic]) => genreOf(topic) === genre).sort((x, y) => y[1] - x[1]).slice(0, n).map(([topic]) => topic)
 
-/** Stars of a stage: 1, 3 and 6 finished rounds. */
+/** Stars of a stage or a genre: 1, 3 and 6 finished rounds. */
 export const starsOf = (clears: number) => [1, 3, 6].filter(n => clears >= n).length

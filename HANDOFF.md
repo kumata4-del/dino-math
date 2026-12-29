@@ -1,20 +1,27 @@
 # 引き継ぎ
 
-最終更新: 2026-12-29（全機能完成、独立レビューの S2 4件も修正済み、`main` にローカルコミット済み、push はしていない）
+最終更新: 2026-12-29（Phase 2 完成：6ジャンルと「ぜんぶ」、名前は「きょうりゅう クエスト」。`main` にローカルコミット済み。push はしていないので、公開中のページはまだ 1.0.0。公開はオーナーの確認のあと）
 
 ## いまの状態
 
 - `docs/` は `npx vite build --base=./ --outDir docs` の結果で、そのまま GitHub Pages などに置ける。コミットに含める。
-- 単体テスト28件: `npm test`（直列）。算数の範囲とくりあがり・くりさがり、重複、ヒントの数、孵化、レア、バトル、保存、フォントの網羅、恐竜のモデルと動き、`docs/` のオフライン再ビルド一致、Service Worker。
-- 実 Chrome: `python -X utf8 tests/e2e.py`。PC 共有のロック（`C:\Users\kumat\orca\projects\.chrome_webgl.lock`。`CHROME_LOCK` で変えられる）を取るので、ほかの案件が使っている間は待つ。3画角で最後まで遊び、例外、コンソール、外部通信、はみ出し、文字の重なり、小さすぎるボタンを調べる。`--shots work/shots` で全画面の画像が残る。
-- 敵対的レビューを3回（5人、3人、2人。2回目からは指摘ごとに反証役つき）行い、出た指摘はすべて直した。3回目に残っていたのは S3 が4件だけ。その後の独立レビュー（Astra）の S2 4件は、落ちるテストを先に書いてから直した（`tests/questions.test.ts`、`tests/progress.test.ts`、`tests/e2e.py` の slip）。3画角のほか 320×568、360×640、568×320、667×375、800×300、829×690、960×945、1024×768 でも画面を目で見た。
+- 単体テスト71件: `npm test`（直列、約15秒）。全ジャンルの問題を別に書いた解き方で解き直して正解が1つだけかを調べ、描いた盤面の SVG も読み返して数え直す。ほかに、80字の読み（別に書いた表と照合）、漢字の混入、フォントの網羅、1.0.0 の記録の引き継ぎ、孵化、バトル、恐竜のモデル、`docs/` のオフライン再ビルド一致。
+- 実 Chrome: `python -X utf8 tests/e2e.py`（部分は dig slip fight genres hole book adult offline sound、画面は `--views pc,tate,yoko`）。PC 共有のロック（`C:\Users\kumat\orca\projects\.chrome_webgl.lock`。`CHROME_LOCK` で変えられる）を取るので、ほかの案件が使っている間は列に並んで待ち、9分で空かなければ `TimeoutError`。3画角で最後まで遊び、例外、コンソール、外部通信、はみ出し、文字の重なり、小さすぎるボタンを調べる。`--shots work/shots` で全画面の画像が残る。
+- 全問の見た目: `python -X utf8 tools/boards.py work/boards --check --views tate,yoko,pc,360x640,320x568,...`。漢字・お話・文のすべてと数百のパズルを、ヒントありとなしで並べ、はみ出しと重なりを数える。
+- 敵対的レビュー（Phase 2）は4回。査読役と、指摘を疑う反証役に分け、確かめられた指摘はすべて直した。4回目は画面写真だけを見て114問を解き、全問がゲームの正解と一致した。ほかに、コードをわざと43か所壊し、単体テストがどれも見つけることを確かめた。
 
 ## 直すときの入口
 
 | 直したいもの | 見る場所 |
 |---|---|
-| 名前（ブランド） | `src/brand.ts` だけ |
-| 問題、むずかしさ | `src/core/questions.ts` |
+| 名前（ブランド） | `src/brand.ts`（`README.md` の見出しも。`tests/site.test.ts` が見張る） |
+| けいさんの問題、むずかしさ | `src/core/questions.ts` |
+| くうかん・じょうほう・たんさくの問題 | `src/core/space.ts`、`info.ts`、`search.ts`（種類を足したら `course.ts` の `PUZZLES` にも。`grownup.ts` の `KINDS` に名前がないと `tsc` が止める） |
+| かんじの読み、例文、ヒント | `src/core/kanji.ts` の表 |
+| こくごのことば、文、お話 | `src/core/words.ts`、`src/core/stories.ts` |
+| ミックスの混ぜかた | `src/core/course.ts` の `mixOf` |
+| 絵（もの、場面） | `src/ui/things.ts` → `python -X utf8 tools/boards.py work/boards --pictures` で見る（枠から切れた絵があれば名前が出る） |
+| 問題の盤面とヒントの絵 | `src/ui/boards.ts` → `python -X utf8 tools/boards.py work/boards` で見て、`--check` で全問を調べる |
 | ヒントの絵と文 | `src/core/hint.ts` |
 | 孵化の順番、レアの出やすさ、敵の順番と体力 | `src/core/egg.ts`、`src/core/battle.ts` |
 | 恐竜の名前、色、わざ、まめちしき | `src/dino/species.ts` |
@@ -38,6 +45,7 @@
 
 ## 分かっている限界
 
+- 漢字の字形は丸ゴシックで、教科書の字とは細かい形が違う（「八」の右上の横線など）。
 - 320×568 や高さ320以下の横画面では、ヒントのたまごが 20〜25px と小さい。保護者の画面は枠の中が動く。
 - 初回は約6MBを読み込む。オフラインで動くのは、その読み込みが終わってから。
 - 記録は端末のブラウザの中だけにある。ブラウザのデータを消すと記録も消える。複数の子どもの切り替えはない。

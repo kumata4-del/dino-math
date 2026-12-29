@@ -13,6 +13,8 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # 別の worktree から動かしても同じロックを取り合うよう、ROOT からたどらずに決め打ちする
 LOCK = pathlib.Path(os.environ.get("CHROME_LOCK") or r"C:\Users\kumat\orca\projects\.chrome_webgl.lock")
+# 画面の崩れを調べる台本（tests/e2e.py と tools/boards.py が使う）
+LAYOUT = (ROOT / "tests/layout.js").read_text("utf8").split("\n", 1)[1]
 VIEWS = {"pc": (1440, 900), "tate": (390, 844), "yoko": (844, 390)}
 
 
