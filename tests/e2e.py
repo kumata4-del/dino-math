@@ -7,7 +7,7 @@
 Parts: dig (sums, hint, hatching), slip (a wrong answer, then home), fight (attack to victory), genres (an egg with each of the other genres and with
 the mix, a battle with one of them), medals (three battles that bring rewards, the great attack, the crown), gifts (an old save with many medals:
 six shows, a boss as the partner, crown off, restart), hole (a sum like ？＋3＝8, which only the mix has), book (album, partner, rare colours), adult (parents' page, genres on and off, reset), offline (no connection),
-sound (every noise is there and not too loud). All but dig begin with a save of version 1.0.0, from before there were genres.
+music (the song of each screen, sound button, switch of the parents, another app in front, no connection), sound (every noise is there and not too loud). All but dig begin with a save of version 1.0.0, from before there were genres.
 """
 import argparse
 import io
@@ -38,11 +38,32 @@ SUM = """() => { const [a, b] = [...document.querySelectorAll('.sum span')].map(
   return { a, b, plus, hole, answer: hole ? b - a : plus ? a + b : a - b, cards: [...document.querySelectorAll('.card')].map(c => +c.textContent), hint: !!document.querySelector('.hint') } }"""
 
 
+# Notes which song starts and stops, and listens to all that goes to the speaker.
+EARS = """(() => {
+  const names = new WeakMap(), notes = new WeakMap(), songs = [], base = BaseAudioContext.prototype, { arrayBuffer } = Response.prototype, { decodeAudioData } = base, { connect } = AudioNode.prototype
+  const { start } = AudioBufferSourceNode.prototype, { stop } = AudioScheduledSourceNode.prototype
+  let ear
+  Response.prototype.arrayBuffer = async function () { const all = await arrayBuffer.call(this); names.set(all, /(home|battle|book)-[^/]*mp3$/.exec(this.url)?.[1]); return all }
+  base.decodeAudioData = async function (all) { const name = names.get(all), wave = await decodeAudioData.call(this, all); names.set(wave, name); return wave }
+  AudioBufferSourceNode.prototype.start = function (...a) { const name = names.get(this.buffer); if (name) { const s = { name, ctx: this.context, ends: Infinity }; songs.push(s); notes.set(this, s) } return start.apply(this, a) }
+  AudioScheduledSourceNode.prototype.stop = function (...a) { if (notes.has(this)) notes.get(this).ends = a[0]; return stop.apply(this, a) }
+  AudioNode.prototype.connect = function (to, ...a) {
+    if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) { if (ear?.context !== this.context) ear = new AnalyserNode(this.context, { fftSize: 32768 }); connect.call(this, ear) }
+    return connect.call(this, to, ...a)
+  }
+  window.ears = () => {
+    const wave = new Float32Array(32768), on = ear?.context.state === 'running'
+    if (on) ear.getFloatTimeDomainData(wave)
+    return { on: songs.filter(s => s.ends === Infinity && s.ctx.state === 'running').map(s => s.name), started: songs.length, loud: Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length) }
+  }
+})()"""
+
+
 class Player:
-    def __init__(self, browser, url, view, shots, save=None):
+    def __init__(self, browser, url, view, shots, save=None, before=""):
         self.view, self.shots, self.errors = view, shots, []
         start = f"localStorage.getItem('dino-math') || localStorage.setItem('dino-math', {json.dumps(json.dumps(save))})" if save else ""
-        self.page, self.trouble = open_page(browser, url, view, start)
+        self.page, self.trouble = open_page(browser, url, view, start + ";\n" + before)
         self.at("home")
         self.page.wait_for_timeout(900)
 
@@ -629,6 +650,89 @@ def offline(p):
     p.solve("offline", hint=True)
 
 
+def music(p):
+    page, speaker = p.page, ".bar .round:last-child"
+
+    def plays(name, what, started=None):
+        """This song and no other comes from the speaker, or none."""
+        want = [name] if name else []
+        p.until(f"JSON.stringify(ears().on) === '{json.dumps(want)}'", f"{what}: {want}, not {page.evaluate('ears()')}", 8)
+        # The noises of the buttons are over, and so is the other song.
+        page.wait_for_timeout(1900)
+        now = page.evaluate("ears()")
+        print(f"  {p.view} {what}: {now['on']} {now['loud']:.4f}, {now['started']} started")
+        p.check(now["on"] == want, f"{what}: {now['on']}")
+        p.check(0.008 < now["loud"] < 0.12 if name else now["loud"] < 0.0005, f"{what}: loudness {now['loud']:.4f}")
+        p.check(started in (None, now["started"]), f"{what}: {now['started']} songs were started, not {started}")
+
+    def away(on):
+        page.evaluate(f"Object.defineProperty(document, 'hidden', {{ get: () => {json.dumps(on)}, configurable: true }}), document.dispatchEvent(new Event('visibilitychange'))")
+
+    p.check(page.evaluate("ears()") == {"on": [], "started": 0, "loud": 0}, "nothing before the first touch")
+    # A real finger: its first event does not yet allow any sound.
+    (page.click if p.view == "pc" else page.tap)(".menu .dig")
+    p.at("genres")
+    plays("home", "genres", 1)
+    page.click(".genre.kanji")
+    p.at("play")
+    plays("home", "egg", 1)
+    page.go_back()
+    p.at("home")
+    p.open("fight", "calc", 1)
+    plays("battle", "battle", 2)
+    p.look("music-battle")
+    page.go_back()
+    p.at("home")
+    page.click(".menu .book")
+    p.at("book")
+    page.click(".entry:first-child")
+    p.at("page")
+    plays("book", "album")
+    started = page.evaluate("ears()")["started"]
+    page.click(speaker)
+    plays(None, "sound off", started)
+    page.click(speaker)
+    p.until("ears().on.join() === 'book'", "the song at once after sound on", 1)
+    plays("book", "sound on", started + 1)
+    away(True)
+    plays(None, "another app in front", started + 1)
+    away(False)
+    plays("book", "back again", started + 1)
+    page.go_back()
+    p.at("home")
+    p.hold(".gate")
+    p.at("grownup")
+    plays("home", "parents")
+    page.get_by_role("radio", name="OFF").check()
+    plays(None, "music off")
+    p.look("music-adult")
+    p.check(p.save()["music"] is False and p.save()["muted"] is False, "the switch is kept")
+    page.reload()
+    p.at("home")
+    page.click(".menu .fight")
+    p.at("genres")
+    plays(None, "music off after a restart", 0)
+    page.go_back()
+    p.at("home")
+    p.hold(".gate")
+    p.at("grownup")
+    page.get_by_role("radio", name="ON", exact=True).check()
+    plays("home", "music on")
+    p.check(p.save()["music"] is True, "the switch is kept")
+    p.until("!!navigator.serviceWorker && !!navigator.serviceWorker.controller", "the offline copy", 30)
+    page.context.set_offline(True)
+    page.reload()
+    p.at("home")
+    page.click(".menu .book")
+    p.at("book")
+    plays("book", "album without a connection")
+    page.go_back()
+    p.at("home")
+    plays("home", "home without a connection")
+    p.open("fight", "kanji")
+    plays("battle", "battle without a connection")
+
+
 def sound():
     from serve import tool
     with tool("look.html", "?id=trex&views=side&w=64&h=64") as page:
@@ -654,7 +758,7 @@ OLD = {**FULL, "medals": 23, "solved": 900, "shiny": 4, "dry": 2, "partner": {"i
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "medals", "gifts", "genres", "hole", "book", "adult", "offline", "sound"])
+    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "medals", "gifts", "genres", "hole", "book", "adult", "offline", "music", "sound"])
     a.add_argument("--views", default="pc,tate,yoko")
     a.add_argument("--shots")
     a.add_argument("--site", default=str(ROOT / "docs"))
@@ -671,9 +775,9 @@ if __name__ == "__main__":
                         continue
                     for turn in range(2 if part == "fight" else 1):
                         save = None if part == "dig" else {**FULL, "streak": 10, "best": 10, "misses": {}} if part == "slip" else {**FULL, "medals": turn, "clears": {"1": 1 + 2 * turn, "2": 1}, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else {**FULL, "off": ["space", "info", "search", "words"]} if part == "hole" else OLD if part == "gifts" else {**FULL, **MASTER} if part in ("book", "offline") else FULL
-                        p = Player(browser, url, view, shots, save)
+                        p = Player(browser, url, view, shots, save, EARS if part == "music" else "")
                         try:
-                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "medals": lambda: medals(p), "gifts": lambda: gifts(p), "genres": lambda: genres(p), "hole": lambda: hole(p), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
+                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "medals": lambda: medals(p), "gifts": lambda: gifts(p), "genres": lambda: genres(p), "hole": lambda: hole(p), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p), "music": lambda: music(p)}[part]()
                         except Exception as e:
                             p.errors.append(f"{view} {part}: {e}")
                             if shots:

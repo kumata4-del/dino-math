@@ -17,6 +17,7 @@ export const book: Screen = (app, root) => {
     return h('div.entry.unknown', { role: 'img', 'aria-label': goal ? `${goal}で なかまに なる ボス` : 'まだ みつけていない' }, face, h('span', {}, goal ? h('b', {}, picture('medal'), goal) : '？？？'))
   }
   root.dataset.screen = 'book'
+  app.song = 'book'
   app.stage.place('mori')
   app.stage.stop()
   root.append(
@@ -32,6 +33,7 @@ export const page = (id: string, rare = false): Screen => (app, root, life) => {
   const { save, stage } = app, kind = kindOf(id), own = save.dinos[id], have = KINDS.filter(s => save.dinos[s.id]), at = have.indexOf(kind)
   if (!own.normal) rare = true
   root.dataset.screen = 'page'
+  app.song = 'book'
   stage.place('mori')
   const view = h('button.view', { 'aria-label': `${titleOf(id, rare)}に さわる` }), turn = (step: number) => () => (play('tap'), app.go(page(have[(at + step + have.length) % have.length].id)))
   root.append(

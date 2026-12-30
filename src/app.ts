@@ -5,11 +5,12 @@ import { KINDS, type Kind } from './dino/species.ts'
 import { has } from './core/rewards.ts'
 import { store, type Save } from './core/save.ts'
 import type { Stage } from './scene/stage.ts'
-import { play, setMuted } from './sound.ts'
+import { play, setMuted, sing } from './sound.ts'
 import { h, picture } from './ui/dom.ts'
 
 const FILES = import.meta.glob<string>('./dino/models/*.bin', { eager: true, query: '?url', import: 'default' })
 const POSTERS = import.meta.glob<string>('./assets/posters/*.webp', { eager: true, query: '?url', import: 'default' })
+const SONGS = import.meta.glob<string>('./assets/bgm/*.mp3', { eager: true, query: '?url', import: 'default' })
 export const poster = (id: string, rare: boolean) => POSTERS[`./assets/posters/${id}${rare ? '-rare' : ''}.webp`]
 export const kindOf = (id: string): Kind => KINDS.find(s => s.id === id)!
 export const titleOf = (id: string, rare: boolean) => (rare ? kindOf(id).rare.name : kindOf(id).name)
@@ -54,6 +55,8 @@ export type Screen = (app: App, root: HTMLElement, life: Life) => void
 export class App {
   readonly save: Save
   readonly stage: Stage
+  /** The music of this screen. Battles and the album choose their own. */
+  song: 'home' | 'battle' | 'book' = 'home'
   private root: HTMLElement
   private life = new Life()
   private fit?: () => void
@@ -109,7 +112,9 @@ export class App {
     delete this.root.dataset.screen
     delete this.root.dataset.waiting
     this.rest(350)
+    this.song = 'home'
     screen(this, this.root, this.life)
+    sing(SONGS[`./assets/bgm/${this.song}.mp3`])
   }
   goHome = (): void => {
     play('tap')

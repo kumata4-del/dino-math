@@ -5,7 +5,7 @@ import type { Level } from '../core/questions.ts'
 import { GENRES, type Genre } from '../core/quiz.ts'
 import { fresh, hardest, solvedToday } from '../core/save.ts'
 import { GROUPS } from '../core/words.ts'
-import { play } from '../sound.ts'
+import { play, setMusic } from '../sound.ts'
 import { h } from './dom.ts'
 
 const HOLD = 1500
@@ -97,7 +97,7 @@ export const grownup: Screen = (app, root) => {
   const worst = GENRES.map(g => [g, hardest(save, g, 4)] as const).filter(([, list]) => list.length)
   const wipe = h('div.wipe', {}, h('button.plain', { onclick: () => {
     wipe.replaceChildren(h('p', {}, 'きょうりゅうも記録も設定もすべて消えます。'), h('div.next', {}, h('button.plain', { onclick: () => app.go(grownup) }, 'やめる'), held(h('button.plain.danger', {}, '長押しで消す'), () => {
-      Object.assign(save, { ...fresh(), muted: save.muted })
+      Object.assign(save, { ...fresh(), muted: save.muted, music: save.music })
       app.keep()
       play('tap')
       app.goHome()
@@ -117,6 +117,7 @@ export const grownup: Screen = (app, root) => {
         : h('p', {}, 'まだありません。まちがえた問題がここに出ます。')),
       pick<Level>('むずかしさ', save.level, [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']], v => (save.level = v)),
       pick('時間', save.timer, [[false, 'あんしん（制限なし）'], [true, '20秒でヒント']], v => (save.timer = v)),
+      pick('BGM（おんがく）', save.music, [[true, 'ON'], [false, 'OFF']], v => (setMusic(v), (save.music = v))),
       wipe,
     ),
   )

@@ -22,6 +22,7 @@ const MARKS: Partial<Record<Act, Mark>> = { bite: 'bite', claw: 'slash', kick: '
 export const fight = (id: Course): Screen => (app, root, life) => {
   const { save, stage } = app, { partner } = save, kind = kindOf(partner.id), boss = bossFor(save.medals, partner.id)
   root.dataset.screen = 'play'
+  app.song = 'battle'
   stage.place('kazan')
   const hearts = Array.from({ length: boss.hp }, () => h('i')), view = h('div.view'), panel = h('section.panel')
   root.append(app.bar(h('div.boss', {}, h('b', {}, boss.name), h('div.hearts', { role: 'img', 'aria-label': 'てきの ちから' }, ...hearts))), view, panel)

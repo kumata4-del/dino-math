@@ -1,6 +1,6 @@
 import type { Voice } from './dino/species.ts'
 
-/** Every sound is made here from waves and noise. Each function starts at `t` in any audio context, so tests can render them. */
+/** Every sound but the music is made here from waves and noise. Each function starts at `t` in any audio context, so tests can render them. */
 export interface Out { ctx: BaseAudioContext; to: AudioNode; noise: AudioBuffer }
 
 /** A volume that jumps up and dies away: [seconds from the start, volume], ... */
@@ -221,13 +221,14 @@ export function makeOut(ctx: BaseAudioContext): Out {
   return { ctx, to, noise }
 }
 
-let out: Out | undefined, muted = false
+let out: Out | undefined, muted = false, away = false
 /** Browsers let a page make sound only after a touch. Called on each one, because a phone call may have stopped it. */
 export function wake(): void {
-  if (muted) return
+  if (muted || away) return
   try {
     out ??= makeOut(new AudioContext())
-    if (out.ctx.state !== 'running') void (out.ctx as AudioContext).resume().catch(() => {})
+    void (out.ctx as AudioContext).resume().catch(() => {})
+    void tune()
   } catch {
     // No sound card: the game goes on in silence.
   }
@@ -237,10 +238,68 @@ export function setMuted(on: boolean): void {
   if (!on) return wake()
   // Only stopped, it would play the rest of the old sounds later.
   void (out?.ctx as AudioContext | undefined)?.close()
-  out = undefined
+  out = playing = undefined
 }
-/** While a phone call holds the sound, its clock stands still: all that is played would come at once afterwards. */
-const heard = (o: Out | undefined): o is Out => !muted && !!o && o.ctx.state !== 'interrupted'
+/** Another app is in front: nothing sounds behind it, and the music goes on where it was afterwards. */
+export function leave(on: boolean): void {
+  away = on
+  if (on) void (out?.ctx as AudioContext | undefined)?.suspend().catch(() => {})
+  else if (out) wake()
+}
+
+/** How loud the music is: every cry has to be heard over it. */
+const QUIET = 0.3
+/** One song has taken over from the other after three times this long, in seconds. */
+const GLIDE = 0.16
+let music = true, song = ''
+let loaded: { song: string; wave: Promise<AudioBuffer> } | undefined, playing: { song: string; source: AudioBufferSourceNode; gain: AudioParam } | undefined
+/** The address of the song for this screen. The same one simply goes on. */
+export function sing(address: string): void {
+  song = address
+  void tune()
+}
+export function setMusic(on: boolean): void {
+  music = on
+  void tune()
+}
+/** Not with the context that plays: it may be closed before the song is ready. */
+const fetchSong = async (address: string, rate: number) => new OfflineAudioContext(2, 1, rate).decodeAudioData(await (await fetch(address)).arrayBuffer())
+/** Brings the music in line with what is wanted. The old song goes on until the new one is there. */
+async function tune(): Promise<void> {
+  const o = out, want = music ? song : ''
+  if (!o || want === (playing?.song ?? '')) return
+  let wave: AudioBuffer | undefined
+  if (want) {
+    // Only one is kept: a minute of music takes 23 MB.
+    if (loaded?.song !== want) loaded = { song: want, wave: fetchSong(want, o.ctx.sampleRate) }
+    const mine = loaded
+    try {
+      wave = await mine.wave
+    } catch {
+      // The next touch tries again.
+      if (loaded === mine) loaded = undefined
+      return
+    }
+    if (o !== out || want !== (music ? song : '') || want === playing?.song) return
+  }
+  const t = o.ctx.currentTime
+  playing?.gain.setTargetAtTime(0, t, GLIDE)
+  playing?.source.stop(t + 1)
+  playing = undefined
+  if (!wave) return
+  const source = o.ctx.createBufferSource(), volume = o.ctx.createGain(), { gain } = volume
+  // Past the echo and the limit of the other sounds, which would press it down with each blow.
+  source.connect(volume).connect(o.ctx.destination)
+  source.buffer = wave
+  source.loop = true
+  gain.setValueAtTime(0, t)
+  gain.setTargetAtTime(QUIET, t, GLIDE)
+  source.start(t)
+  playing = { song: want, source, gain }
+}
+
+/** While the page is hidden or a phone call holds the sound, its clock stands still: all that is played would come at once afterwards. */
+const heard = (o: Out | undefined): o is Out => !muted && !away && !!o && o.ctx.state !== 'interrupted'
 export function play(name: Sound, delay = 0, n?: number): void {
   if (heard(out)) SOUNDS[name](out, out.ctx.currentTime + 0.01 + delay, n)
 }

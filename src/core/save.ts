@@ -33,6 +33,8 @@ export interface Save {
   /** eggs hatched since the last rare one */
   dry: number
   muted: boolean
+  /** the music, apart from the other sounds */
+  music: boolean
   level: Level
   /** false is あんしんモード: no clock at all */
   timer: boolean
@@ -41,7 +43,7 @@ export interface Save {
 const each = <K extends string | number, V>(keys: K[], value: () => V) => Object.fromEntries(keys.map(k => [k, value()])) as Record<K, V>
 export const fresh = (): Save => ({
   partner: { id: 'trex', rare: false }, dinos: { trex: { normal: 1, rare: 0 } }, solved: 0, day: { date: '', solved: 0 }, clears: each(COURSES, () => 0), tally: each(GENRES, () => ({ solved: 0, right: 0, wrong: 0 })), off: [],
-  streak: 0, best: 0, misses: {}, recent: [], medals: 0, cheered: 0, crown: true, shiny: 0, dry: 0, muted: false, level: 'normal', timer: false,
+  streak: 0, best: 0, misses: {}, recent: [], medals: 0, cheered: 0, crown: true, shiny: 0, dry: 0, muted: false, music: true, level: 'normal', timer: false,
 })
 
 const KEY = 'dino-math'
@@ -81,6 +83,7 @@ export function read(text: string | null): Save {
   if (save.off.length === GENRES.length) save.off = []
   if (Array.isArray(old.recent)) save.recent = old.recent.filter(x => typeof x === 'string').slice(-RECENT)
   save.muted = old.muted === true
+  save.music = old.music !== false
   save.crown = old.crown !== false
   save.timer = old.timer === true
   if (old.level === 'easy' || old.level === 'hard') save.level = old.level
