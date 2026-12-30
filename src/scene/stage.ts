@@ -41,7 +41,8 @@ export class Stage {
     this.renderer.shadowMap.type = PCFShadowMap
     lightUp(this.scene, this.renderer)
     canvas.addEventListener('webglcontextrestored', () => surround(this.scene, this.renderer))
-    const ground = new Mesh(new PlaneGeometry(60, 30), new ShadowMaterial({ opacity: 0.5, color: '#120a05' }))
+    // It writes no depth, or it would cut off every light that reaches below the ground.
+    const ground = new Mesh(new PlaneGeometry(60, 30), new ShadowMaterial({ opacity: 0.5, color: '#120a05', depthWrite: false }))
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     this.sparks = new Sparks()
@@ -56,12 +57,18 @@ export class Stage {
   }
   clear(): void {
     this.tick = undefined
+    this.dim(false)
     for (const actor of [...this.actors.children]) (actor as Partial<{ dispose(): void }>).dispose?.() ?? actor.removeFromParent()
     this.sparks.wipe()
   }
 
   place(name: 'mori' | 'kazan'): void {
     this.backdrop.dataset.place = name
+  }
+
+  /** The landscape gets dark, so that light stands out. */
+  dim(on: boolean): void {
+    this.backdrop.toggleAttribute('data-dim', on)
   }
 
   /** Points the camera so that the shot is filled. `cut` jumps there, otherwise it glides. */

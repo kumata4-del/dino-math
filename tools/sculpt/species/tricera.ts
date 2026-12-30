@@ -38,7 +38,7 @@ const tricera: Species = s => {
   const head = (rows: number[][], bone: Joint) => rows.map(([x, y, h, w]) => [...at(x, y, 0), h * H, w * H, bone] as [number, number, number, number, number, Joint])
   s.tube(head([[0.06, 0.0, 0.28, 0.28], [0.32, 0.03, 0.275, 0.275], [0.56, 0.0, 0.235, 0.205], [0.78, -0.03, 0.2, 0.15], [0.96, -0.07, 0.165, 0.12]], 'head'), { k: 0.08, box: 2.6 })
   s.tube(head([[0.2, -0.27, 0.13, 0.2], [0.45, -0.36, 0.115, 0.17], [0.72, -0.4, 0.095, 0.12], [0.94, -0.41, 0.075, 0.09]], 'jaw'), { k: 0.02, box: 2.6 })
-  s.tube(head([[0.4, -0.27, 0.05, 0.08], [0.65, -0.3, 0.045, 0.07], [0.86, -0.32, 0.03, 0.045]], 'jaw'), { k: 0.03 })
+  s.tube(head([[0.4, -0.3, 0.05, 0.08], [0.65, -0.34, 0.045, 0.07], [0.86, -0.35, 0.03, 0.045]], 'jaw'), { k: 0.03 })
   // Cheek flares, the bone under the eye, angry brows that carry the horns, nose.
   const lump = (x: number, y: number, z: number, r: V, turn: V, k = 0.06, cut = false) => s.blob(at(x, y, z), mul(r, H), 'head', { k, cut, turn: [turn[0] + TILT, turn[1], turn[2]] })
   lump(0.28, -0.16, 0.27, [0.16, 0.17, 0.09], [-20, 0, 0])

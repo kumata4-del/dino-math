@@ -31,6 +31,7 @@
   if (hint && hint.top < bar.bottom - 1) out.push(`the hint reaches into the bar: ${bar.bottom - hint.top | 0}`)
   if (hint && board?.width && hint.bottom > board.top + 1 && hint.right > board.left + 1) out.push('the hint covers the board')
   if (art?.width && (art.height < 120 || art.width < 200 || art.bottom > board.bottom + 1)) out.push(`the board is too small: ${art.width | 0}x${art.height | 0}`)
+  for (const i of document.querySelectorAll('.entry img')) if (i.getBoundingClientRect().height < 24) out.push(`picture too small: ${i.closest('.entry').textContent} ${i.getBoundingClientRect().height | 0}`)
   for (const i of document.images) if (i.complete && !i.naturalWidth) out.push(`no picture: ${i.src}`)
   return out.map(x => `${screen}: ${x}`)
 }

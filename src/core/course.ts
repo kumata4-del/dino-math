@@ -46,7 +46,7 @@ const kindOf = (key: string) => key.split(':', 2).join(':')
 /** The same kanji to be read and to be found is the same question. */
 const plain = (key: string) => key.replace(/^kanji:\w+/, 'kanji')
 /** The questions of one round. None comes twice, and none that was asked lately as long as there are others. */
-export function makeQuizzes(course: Course, level: Level, count: number, random: Random, recent: string[], tally: Record<Genre, Tally>, off: Genre[]): Quiz[] {
+export function makeQuizzes(course: Course, level: Level, count: number, random: Random, recent: string[], tally: Record<Genre, Tally>, off: Genre[], friends: string[] = []): Quiz[] {
   if (typeof course === 'number') return makeRound(course, level, count, random, recent).map(sum => sumQuiz(sum, random))
   const plan: Genre[] = course === 'all' ? mixOf(tally, off, count, random, recent.length ? genreOf(recent.at(-1)!) : undefined) : Array(count).fill(course)
   // The kinds of a genre take turns.
@@ -58,12 +58,12 @@ export function makeQuizzes(course: Course, level: Level, count: number, random:
       continue
     }
     const before = used.map(plain), n = (seen[genre] = (seen[genre] ?? -1) + 1), kinds = turns[genre]
-    let quiz = kinds[n % kinds.length](level, random)
+    let quiz = kinds[n % kinds.length](level, random, friends)
     // Nor does a new round begin with the kind of puzzle that was the last.
-    for (let i = 0; i < 2 && !n && kindOf(quiz.key) === kindOf(used.at(-1) ?? ''); i++) kinds.push(kinds.shift()!), (quiz = kinds[0](level, random))
+    for (let i = 0; i < 2 && !n && kindOf(quiz.key) === kindOf(used.at(-1) ?? ''); i++) kinds.push(kinds.shift()!), (quiz = kinds[0](level, random, friends))
     const make = kinds[n % kinds.length]
     // A small stock may be used up: then at least not one of this round, nor the last one asked.
-    for (let i = 0; i < 300 && (i < 200 ? before : before.slice(Math.max(0, recent.length - 1))).includes(plain(quiz.key)); i++) quiz = make(level, random)
+    for (let i = 0; i < 300 && (i < 200 ? before : before.slice(Math.max(0, recent.length - 1))).includes(plain(quiz.key)); i++) quiz = make(level, random, friends)
     out.push(quiz)
   }
   return out

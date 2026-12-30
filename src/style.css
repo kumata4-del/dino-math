@@ -21,6 +21,9 @@ ul { list-style: none }
 #backdrop { background: #35523c no-repeat }
 #backdrop[data-place=mori] { background-image: url(./assets/scene-mori.webp) }
 #backdrop[data-place=kazan] { background-color: #3a1c22; background-image: url(./assets/scene-kazan.webp) }
+/* Before a great attack the landscape gets dark. */
+#backdrop::after { content: ''; position: absolute; inset: 0; background: radial-gradient(#0b0424a6, #06021ae0); opacity: 0; transition: opacity .3s }
+#backdrop[data-dim]::after { opacity: 1 }
 #app { position: fixed; inset: 0; display: grid; padding: max(var(--pad), env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right)) max(var(--pad), env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left)); gap: var(--gap) }
 
 /* The bar on top */
@@ -39,6 +42,8 @@ ul { list-style: none }
 .fight { --face: var(--red); --low: var(--red-low) }
 .book { --face: var(--green); --low: var(--green-low) }
 .round:active, .big:active:not(:disabled), .card:active:not(:disabled), .level:active, .genre:active, .entry:active, .help:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 2px 0 var(--low, var(--shade)), 0 3px 6px #0007 }
+.gift { --face: #c98500; --low: #7a4f00; animation: glow 1.1s ease-in-out infinite alternate }
+@keyframes glow { to { filter: brightness(1.22) } }
 .big:disabled { --face: #8b6a3a; --low: #57401e }
 .big em { position: absolute; top: -12px; right: 10px; display: flex; align-items: center; gap: 2px; padding: 3px 12px; border-radius: 14px; font-size: 15px; color: #5a3300; background: #ffd23f; text-shadow: none; box-shadow: 0 2px 0 #b07a00 }
 
@@ -63,9 +68,32 @@ ul { list-style: none }
 .logo { text-align: center; white-space: nowrap; font: 400 clamp(22px, 15.7vw - 24px, 92px)/1 Dela, Maru }
 .logo span { display: block; color: #fff6dc; -webkit-text-stroke: .19em #3a1d0c; paint-order: stroke; filter: drop-shadow(0 .07em 0 #e4561c) }
 .logo span + span { color: #ffd23f; font-size: 1.16em; margin-top: .04em }
-.logo small { display: block; margin-top: .75em; color: #fff; font: 800 clamp(13px, 3.7vw, 22px)/1.2 Maru; -webkit-text-stroke: .3em #3a1d0c; paint-order: stroke }
+.logo small { display: block; margin-top: .75em; color: #fff; font: 800 clamp(10px, 5.2vw - 6.6px, 22px)/1.2 Maru; -webkit-text-stroke: .3em #3a1d0c; paint-order: stroke }
 .menu { container-type: inline-size; grid-area: menu; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--gap) + 6px) var(--gap); padding-bottom: 6px }
 .menu .dig { grid-column: 1 / -1; min-height: 92px; font-size: min(40px, 9cqw) }
+
+/* Crown on or off */
+.crown { background: #5c5046; color: #fff; box-shadow: 0 5px 0 #332a22, 0 8px 14px #0006 }
+.crown svg { filter: grayscale(1) brightness(.8) }
+.crown[aria-pressed=true] { background: #fff2d2; box-shadow: 0 5px 0 var(--shade), 0 0 0 4px #ffc52e, 0 8px 14px #0006 }
+.crown[aria-pressed=true] svg { filter: none }
+[data-screen=home] > .crown { grid-area: view; place-self: end; z-index: 1; margin-bottom: 6px }
+
+/* The way to the next reward */
+.road { --off: .8; display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; min-width: 0; padding: 6px 12px; border-radius: 18px; color: #fff; background: #1a0a10b3; font-size: min(21px, 4.7cqw); line-height: 1.3 }
+.menu .road, .menu .gift { grid-column: 1 / -1 }
+/* Its words are the longest of all the buttons there. */
+.menu .big.gift { font-size: min(max(20px, 5.4vmin), 32px, 7.8cqw) }
+.road p { white-space: nowrap }
+.road p b { color: #ffd23f }
+.slots { flex: none; display: flex; align-items: center; gap: 2px; font-size: 1.7em }
+.slots > svg:nth-last-child(2) { font-size: .55em; margin: 0 2px }
+.slots > svg:not(:nth-last-child(2)):not(.on) { filter: grayscale(1) brightness(var(--off)); opacity: .75 }
+.slots i { width: 1.45em; height: 1.45em; display: grid; place-items: center; border-radius: 12px; background: #fff2d2 }
+.slots i img { width: 100%; height: 100%; object-fit: contain; filter: brightness(0) opacity(.62) }
+.panel .road { --off: .45; color: var(--ink); background: #f3dfb2 }
+.panel .road p b { color: #b3200c }
+.road.master { justify-content: center; font-size: clamp(19px, 5.4vmin, 28px); color: #5a3300; background: linear-gradient(100deg, #ffc52e, #fff0b0 50%, #ffc52e) }
 
 /* Which genre */
 #app[data-screen=genres] { grid-template: 'bar' auto 'levels' 1fr / minmax(0, 1fr); background: #0004 }
@@ -171,7 +199,7 @@ ul { list-style: none }
 
 /* The enemy. Once it is beaten its name leaves the sky to the winner. */
 [data-screen=born] .boss { visibility: hidden }
-.boss { min-width: 0; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 5px; padding: 6px 12px 8px; border-radius: 18px; background: #1a0a10b3; color: #fff; font-size: clamp(17px, 4.4vmin, 26px); line-height: 1.1 }
+.boss { min-width: 0; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 5px; padding: 6px 12px 8px; border-radius: 18px; background: #1a0a10b3; color: #fff; font-size: clamp(16px, 4.4vmin, 26px); line-height: 1.1 }
 .hearts { display: flex; justify-content: center; gap: 4px; width: 100% }
 .hearts i { flex: 0 1 clamp(24px, 4vw, 44px); height: 16px; border-radius: 5px; background: linear-gradient(#ff8a6a, #e0261a); transition: background .4s, transform .4s }
 .hearts .gone { background: #fff3; transform: scaleY(.6) }
@@ -181,6 +209,7 @@ ul { list-style: none }
 #app[data-screen=born] .panel:empty { visibility: hidden }
 .news { display: grid; justify-items: center; gap: 4px; text-align: center }
 .news svg { font-size: 60px }
+.news img { height: 84px }
 .news h2 { font-size: clamp(25px, 7vmin, 40px); line-height: 1.2 }
 .news p { font-size: clamp(16px, 4.3vmin, 22px) }
 .news .rare { padding: 3px 18px; border-radius: 20px; color: #5a3300; background: #ffd23f; font-size: 20px }
@@ -190,7 +219,7 @@ ul { list-style: none }
 .next .big { font-size: min(25px, 4.5cqw); padding-inline: 4px; gap: .2em }
 
 /* All dinosaurs */
-#app[data-screen=book] { grid-template: 'bar' auto 'shelf' 1fr / 1fr; background: #0f241acc }
+#app[data-screen=book] { grid-template: 'bar' auto 'shelf' minmax(0, 5fr) 'bosses' minmax(0, 1.25fr) / minmax(0, 1fr); background: #0f241acc }
 .shelf { grid-area: shelf; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: calc(var(--gap) - 1px); padding-bottom: 6px }
 .entry { --low: var(--shade); position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; padding: 4px 3px 6px; border-radius: 18px; background: radial-gradient(circle at 50% 42%, #fffaf0, #f3dcae); box-shadow: 0 5px 0 var(--shade); transition: transform .08s, box-shadow .08s; container-type: inline-size }
 .entry img { width: 100%; height: 100%; object-fit: contain; pointer-events: none }
@@ -199,12 +228,18 @@ ul { list-style: none }
 .unknown { background: #ffffff1f; box-shadow: none; color: #fff }
 .unknown img { filter: brightness(0) opacity(.5) }
 
+/* Two that only medals bring */
+.bosses { grid-area: bosses; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / 1fr 1fr; gap: 6px calc(var(--gap) - 1px); padding: 6px 8px 10px; border-radius: 20px; background: linear-gradient(#5a2a08, #2c1206); box-shadow: inset 0 0 0 3px #ffc52e, 0 5px 0 #7a4a00; margin-bottom: 5px }
+.bosses h3 { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: .3em; text-align: center; color: #ffd23f; font-size: clamp(16px, 4.4vmin, 22px); line-height: 1.1 }
+.bosses .entry span { min-height: 1.5em }
+.bosses .entry span b { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 .2em }
+
 /* One dinosaur */
 #app[data-screen=page] { grid-template: 'bar' auto 'view' 1fr 'panel' auto / minmax(0, 1fr) }
 .wrap { grid-area: view; min-height: 0; display: grid; position: relative }
 .wrap .view { grid-area: 1 / 1; touch-action: none; cursor: grab }
 .wrap .round { position: absolute; bottom: 6px; z-index: 2; font-size: 26px }
-.wrap .left { left: 0 } .wrap .right { right: 0 }
+.wrap .left { left: 0 } .wrap .right { right: 0 } .wrap .crown { bottom: auto; top: 6px; left: 0 }
 #app[data-screen=page] .panel { background: var(--paper); border-radius: 26px; padding: var(--pad); box-shadow: 0 6px 0 var(--shade), 0 12px 22px #0007; margin-bottom: 6px }
 #app[data-screen=page] dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: clamp(17px, 4.6vmin, 24px); line-height: 1.3 }
 dt { padding: 3px 10px; border-radius: 12px; font-size: .8em; color: #fff; background: #8a4a17; text-align: center }
@@ -245,6 +280,11 @@ fieldset input:focus-visible + span { outline: 3px solid #1a5fb4; outline-offset
 .wipe { display: grid; gap: 8px; justify-items: start }
 
 @media (orientation: portrait) {
+  /* The two frames are wide and low here: the picture stands beside the name. */
+  #app[data-screen=book] { grid-template-rows: auto minmax(0, 5fr) minmax(110px, 1.25fr) }
+  .bosses .entry { grid-template: minmax(0, 1fr) / 42% minmax(0, 1fr); align-items: center }
+  .bosses .entry span { font-size: min(20px, 9.5cqw) }
+  .bosses .entry > svg { top: 3px; left: 3px; font-size: clamp(14px, 2.6vh, 24px) }
   .genre:last-child:nth-child(even), .genre:only-child { grid-column: 1 / -1 }
   /* Room for the longest facts, so that the arrows stay in one place from page to page. */
   #app[data-screen=page] dl { min-height: calc(6.5em + 18px); align-content: space-evenly }
@@ -258,6 +298,7 @@ fieldset input:focus-visible + span { outline: 3px solid #1a5fb4; outline-offset
   .card.pic { height: 80px }
   .hint:not(:has(.boxes)) { padding: 5px 10px }
   .hint p { font-size: 15px; line-height: 1.25 }
+  .shelf { gap: 5px } .shelf .entry { padding: 1px 3px 3px }
 }
 /* Wide screens: the scene on the left, the hands on the right */
 @media (orientation: landscape) {
@@ -276,9 +317,12 @@ fieldset input:focus-visible + span { outline: 3px solid #1a5fb4; outline-offset
   .genres:is([data-count='1'], [data-count='2'], [data-count='3']) { max-height: 400px }
   .level b { font-size: clamp(38px, 6.4vw, 92px) }
   .level span { font-size: clamp(14px, 1.9vw, 24px) }
-  .shelf { grid-template-columns: repeat(7, 1fr); width: 100%; max-width: 1360px; max-height: 760px; margin: auto; height: 100% }
+  #app[data-screen=book] { grid-template: 'bar bar' auto 'shelf bosses' minmax(0, 1fr) / minmax(0, 7fr) minmax(0, 1.15fr) }
+  .shelf { grid-template-columns: repeat(7, 1fr) }
+  .bosses { grid-template: auto repeat(2, minmax(0, 1fr)) / minmax(0, 1fr) }
 }
 @media (orientation: landscape) and (min-height: 600px) {
+  #app[data-screen=book] { grid-template-columns: minmax(0, 5fr) minmax(0, 1.1fr) }
   .shelf { grid-template-columns: repeat(5, 1fr) }
   .menu .big { font-size: min(32px, 9cqw); min-height: 104px }
   .card { min-height: 150px; font-size: 84px }
@@ -312,13 +356,15 @@ fieldset input:focus-visible + span { outline: 3px solid #1a5fb4; outline-offset
   .cards { grid-auto-rows: minmax(0, 1fr) }
   .card { min-height: 0; font-size: min(50px, 14vh) }
   .sum { min-height: min(70px, 18vh) }
-  .menu .big { min-height: min(72px, 19vh) }
-  .news svg { font-size: 44px }
+  .menu .big { min-height: 64px }
+  .menu { grid-template-columns: 1fr 1fr }
+  .menu .big:not(.dig, .gift) { font-size: 20px; padding-inline: 8px }
+  .news svg { font-size: 44px } .news img { height: 44px } .news:has(img) .rare, .bosses h3 svg { display: none }
   .next .big { min-height: min(56px, 16vh) }
   .menu .dig { min-height: min(84px, 22vh) }
   fieldset span { padding: 8px 10px; font-size: 14px }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shout { animation: fade 1.15s forwards } .hint, .answer.right, .card.wrong, .card.right, .flower { animation: none }
+  .shout { animation: fade 1.15s forwards } .gift, .hint, .answer.right, .card.wrong, .card.right, .flower { animation: none }
   @keyframes fade { 0%, 80% { opacity: 1 } to { opacity: 0 } }
 }

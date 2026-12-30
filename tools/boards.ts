@@ -8,6 +8,7 @@ import type { Quiz } from '../src/core/quiz.ts'
 import { fresh } from '../src/core/save.ts'
 import { STORIES } from '../src/core/stories.ts'
 import { blank, BLANKS, opposite, OPPOSITES, story } from '../src/core/words.ts'
+import { LEGENDS } from '../src/dino/species.ts'
 import { drawn, h } from '../src/ui/dom.ts'
 import { ask } from '../src/ui/quiz.ts'
 import { PICTURES, svg, put } from '../src/ui/things.ts'
@@ -25,7 +26,7 @@ const all = (make: (level: Level, random: Random) => Quiz, keyOf: (q: Quiz) => s
   return [...found.values()]
 }
 const texts = [
-  ...KANJIS.flatMap((make, i) => all(make, q => q.key, KANJI.length, 5 + i)), ...all(opposite, q => q.topic, OPPOSITES.length * 2, 7), ...all(blank, q => q.key, BLANKS.length, 8), ...all(story, q => q.key + q.ask, STORIES.length * 3, 9),
+  ...KANJIS.flatMap((make, i) => all(make, q => q.key, KANJI.length, 5 + i)), ...all(opposite, q => q.topic, OPPOSITES.length * 2, 7), ...all(blank, q => q.key, BLANKS.length, 8), ...all((level, random) => story(level, random, LEGENDS.map(l => l.id)), q => q.key + q.ask, STORIES.length * 3, 9),
 ]
 const puzzles = (each: number) => LEVELS.flatMap((level, i) => COURSES.filter(c => typeof c === 'string' && c !== 'all' && c !== 'kanji').flatMap(course => {
   const random = dice(100 + i)

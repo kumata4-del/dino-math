@@ -4,7 +4,7 @@ import { loadModel } from '../src/dino/model.ts'
 import { pose } from '../src/dino/moves.ts'
 import { Dino } from '../src/dino/rig.ts'
 import { makeSkin } from '../src/dino/skin.ts'
-import { SPECIES } from '../src/dino/species.ts'
+import { KINDS } from '../src/dino/species.ts'
 import { lightUp } from '../src/scene/light.ts'
 
 const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
@@ -14,11 +14,11 @@ lightUp(scene, renderer)
 
 /** A picture as a data: address. `head` is a close view for the icon. */
 async function draw(id: string, rare: boolean, w: number, h: number, head = false): Promise<string> {
-  const kind = SPECIES.find(s => s.id === id)!, model = await loadModel(`/src/dino/models/${id}.bin`), dino = new Dino(model, makeSkin(kind.palette, rare ? kind.rare.finish : 'plain', kind.scales), kind.stance)
+  const kind = KINDS.find(s => s.id === id)!, model = await loadModel(`/src/dino/models/${id}.bin`), dino = new Dino(model, makeSkin(kind.palette, rare ? kind.rare.finish : 'plain', kind.scales), kind.stance)
   // A flyer lifts its wings, so that both are seen.
   const flies = kind.stance === 'fly'
   dino.show(pose(kind.stance, flies ? 0.4 : 1.2, head ? 'roar' : undefined, 0.75))
-  dino.rotation.y = head ? -0.75 : flies ? -0.85 : -0.55
+  dino.rotation.y = head ? -0.75 : id === 'ptera' ? -0.85 : -0.55
   scene.add(dino)
   dino.updateMatrixWorld(true)
   const camera = new PerspectiveCamera(24, w / h, 0.1, 60), at = new Vector3(), p = new Vector3(), away = new Vector3(0, 0.16, 1).normalize()
@@ -43,5 +43,5 @@ async function draw(id: string, rare: boolean, w: number, h: number, head = fals
   dino.dispose()
   return renderer.domElement.toDataURL('image/png')
 }
-Object.assign(window, { draw, ids: SPECIES.map(s => s.id) })
+Object.assign(window, { draw, ids: KINDS.map(s => s.id) })
 document.title = 'ready'

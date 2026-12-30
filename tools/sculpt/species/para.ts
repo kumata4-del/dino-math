@@ -53,7 +53,9 @@ const para: Species = s => {
     [0.02, -0.1, 0, 0.12, 0.14, 'jaw'], [0.2, -0.18, 0, 0.12, 0.145, 'jaw'], [0.45, -0.245, 0, 0.09, 0.118, 'jaw'], [0.68, -0.275, 0, 0.068, 0.125, 'jaw'], [0.84, -0.275, 0, 0.055, 0.16, 'jaw'], [0.93, -0.262, 0, 0.042, 0.13, 'jaw'],
   ]), { k: 0.02, box: 2.5 })
   s.tube(skull(CREST), { k: 0.06 })
-  s.blob(at(0.56, -0.222, 0), big(0.24, 0.036, 0.07), 'jaw', { k: 0.03, turn: [-16, 0, 0] })
+  // Room between palate and tongue: skin that hangs on both is pulled into a thorn when the mouth opens.
+  s.blob(at(0.6, -0.17, 0), big(0.3, 0.032, 0.13), 'head', { k: 0.01, cut: true, turn: [-9, 0, 0] })
+  s.blob(at(0.6, -0.25, 0), big(0.2, 0.036, 0.07), 'jaw', { k: 0.03, turn: [-16, 0, 0] })
   // Cheeks, eye sockets, stern brows, nostrils.
   s.blob(at(0.18, -0.06, 0.115), big(0.19, 0.15, 0.07), 'head', { k: 0.06, turn: [-16, 0, 0] })
   s.blob(at(0.37, 0.075, 0.185), big(0.095, 0.062, 0.055), 'head', { k: 0.035, cut: true })

@@ -1,15 +1,15 @@
-/** Draws one animal from several sides for the sculptor. Opened by tools/look.py. */
+/** Draws animals from several sides for the sculptor. Opened by tools/look.py. */
 import { ACESFilmicToneMapping, Color, Mesh, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three'
 import { BONES } from '../src/dino/bones.ts'
 import { loadModel } from '../src/dino/model.ts'
 import { ACTS, pose, type Act } from '../src/dino/moves.ts'
 import { Dino } from '../src/dino/rig.ts'
 import { FINISHES, makeSkin, type Finish } from '../src/dino/skin.ts'
-import { SPECIES } from '../src/dino/species.ts'
+import { KINDS } from '../src/dino/species.ts'
 import { lightUp } from '../src/scene/light.ts'
 
-const query = new URLSearchParams(location.search), id = query.get('id')!, views = query.get('views')!.split(',')
-const W = Number(query.get('w') ?? 760), H = Number(query.get('h') ?? 560), columns = Math.min(views.length, Number(query.get('columns') ?? 2)), rows = Math.ceil(views.length / columns)
+const query = new URLSearchParams(location.search), ids = query.get('id')!.split(','), views = query.get('views')!.split(','), cells = ids.flatMap(id => views.map(view => ({ id, view })))
+const W = Number(query.get('w') ?? 760), H = Number(query.get('h') ?? 560), columns = Math.min(cells.length, Number(query.get('columns') ?? 2)), rows = Math.ceil(cells.length / columns)
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
 renderer.setSize(W * columns, H * rows)
 renderer.toneMapping = ACESFilmicToneMapping
@@ -26,16 +26,17 @@ ground.rotation.x = -Math.PI / 2
 ground.receiveShadow = true
 scene.add(ground)
 
-const kind = SPECIES.find(s => s.id === id)!
-const model = await loadModel(`/src/dino/models/${id}.bin`), { box } = model.head, palette = { ...kind.palette, ...JSON.parse(query.get('palette') ?? '{}') }
-const middle = new Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, 0), wide = box[3] - box[0], tall = box[4] - box[1]
 const finish = (query.get('finish') ?? 'plain') as Finish
 
-/** A view is name, name:act@share or name:finish, e.g. side, front, roar@0.5, bite@0.52, gold */
-views.forEach((view, i) => {
+/** A view is a side, an act@share or a finish, e.g. side, front, roar@0.5, bite@0.52, gold. The views crown, crown-front and crown-back come close to the crown. */
+for (const [i, { id, view }] of cells.entries()) {
+  const kind = KINDS.find(s => s.id === id)!
+  const model = await loadModel(`/src/dino/models/${id}.bin`), { box } = model.head, palette = { ...kind.palette, ...JSON.parse(query.get('palette') ?? '{}') }
+  const middle = new Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, 0), wide = box[3] - box[0], tall = box[4] - box[1]
   const [name, share] = view.split('@'), act = name in ACTS ? (name as Act) : undefined
   const dino = new Dino(model, makeSkin(palette, name === 'rare' ? kind.rare.finish : (FINISHES as readonly string[]).includes(name) ? (name as Finish) : finish, kind.scales), kind.stance)
   dino.reach = 0.3
+  if (query.has('crown') || view.startsWith('crown')) dino.wear(kind.crown)
   dino.show(pose(kind.stance, 1.2, act, act ? ACTS[act] * Number(share ?? 0.5) : 0))
   scene.add(dino)
   const camera = new PerspectiveCamera(26, W / H, 0.1, 60), aim = middle.clone()
@@ -52,6 +53,12 @@ views.forEach((view, i) => {
     from = name === 'head' ? new Vector3(0.45, 0.1, 1) : name === 'face' ? new Vector3(1, 0.05, 0.35) : new Vector3(0.8, -0.25, 0.8)
     if (name === 'jaws') dino.show(pose(kind.stance, 1.2, 'roar', ACTS.roar * 0.45))
   }
+  if (name.startsWith('crown')) {
+    dino.updateMatrixWorld(true)
+    dino.crown!.getWorldPosition(aim).y += kind.crown.size * 0.4
+    size = kind.crown.size * 6
+    from = name === 'crown-front' ? new Vector3(1, 0.3, 0.35) : name === 'crown-back' ? new Vector3(-0.8, 0.5, 0.8) : new Vector3(0.35, 0.22, 1)
+  }
   camera.position.copy(aim).add(from.normalize().multiplyScalar((size / 2 / Math.tan((camera.fov * Math.PI) / 360)) / Math.min(1.36, W / H) + size * 0.3))
   camera.lookAt(aim)
   const x = (i % columns) * W, y = (rows - 1 - Math.floor(i / columns)) * H
@@ -59,5 +66,5 @@ views.forEach((view, i) => {
   renderer.setScissor(x, y, W, H)
   renderer.render(scene, camera)
   dino.dispose()
-})
+}
 document.title = 'ready'

@@ -4,7 +4,7 @@ import type { Course } from '../core/course.ts'
 import { SPECIES } from '../dino/species.ts'
 import { Egg } from '../scene/egg.ts'
 import { play, roar } from '../sound.ts'
-import { aura, breath, room } from './actors.ts'
+import { aura, breath, CRY, room } from './actors.ts'
 import { book } from './book.ts'
 import { h, picture, shout } from './dom.ts'
 import { quiz } from './quiz.ts'
@@ -73,7 +73,7 @@ export const dig = (id: Course): Screen => (app, root, life) => {
     await life.wait(1900)
     void dino.play('roar')
     roar(kind.voice, 0.3)
-    await life.wait(420)
+    await life.wait(CRY)
     breath(app, dino)
     stage.shake(0.6)
     shout(view, 'ガオーッ！', 'roar', true)

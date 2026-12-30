@@ -62,7 +62,7 @@ void main() {
 }
 
 /** Pictures that flash up where an attack lands, drawn once. */
-export type Mark = 'burst' | 'slash' | 'bite' | 'ring'
+export type Mark = 'burst' | 'slash' | 'bite' | 'ring' | 'wave' | 'flash'
 function drawMark(kind: Mark): CanvasTexture {
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, S = 512
   canvas.width = canvas.height = S
@@ -106,6 +106,12 @@ function drawMark(kind: Mark): CanvasTexture {
     c.strokeStyle = color
     c.stroke()
   }
+  if (kind === 'wave' || kind === 'flash') {
+    const g = c.createRadialGradient(0, 0, 90, 0, 0, 252)
+    for (const [at, light] of kind === 'flash' ? [[0, 1], [0.2, 0.96], [0.6, 0.45], [1, 0]] : [[0, 0], [0.55, 0.1], [0.82, 0.55], [0.9, 1], [0.95, 0.4], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${light})`)
+    c.fillStyle = g
+    c.fillRect(-S / 2, -S / 2, S, S)
+  }
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   return texture
@@ -115,6 +121,8 @@ function drawMark(kind: Mark): CanvasTexture {
 export class Sparks extends Group {
   private clouds = SHAPES.flatMap((_, i) => [new Cloud(i, NormalBlending), new Cloud(i, AdditiveBlending)])
   private marks: { mesh: Mesh<PlaneGeometry, MeshBasicMaterial>; age: number; life: number; size: number; grow: number }[] = []
+  /** Used again and again: a new material each time would make the graphics chip build its program anew in the middle of an attack. */
+  private spare: Mesh<PlaneGeometry, MeshBasicMaterial>[] = []
   private pictures = new Map<Mark, CanvasTexture>()
 
   constructor() {
@@ -134,14 +142,16 @@ export class Sparks extends Group {
   }
 
   /** A picture that pops up in front of `at` and fades. */
-  mark(kind: Mark, at: Vector3, size: number, life = 0.45, turn = 0): void {
+  mark(kind: Mark, at: Vector3, size: number, life = 0.45, turn = 0, color = '#ffffff'): void {
     if (!this.pictures.has(kind)) this.pictures.set(kind, drawMark(kind))
-    const mesh = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: this.pictures.get(kind), transparent: true, depthTest: false, depthWrite: false, toneMapped: false }))
+    const map = this.pictures.get(kind)!, mesh = this.spare.pop() ?? new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }))
+    mesh.material.map = map
+    mesh.material.color.set(color)
+    mesh.scale.setScalar(0)
     mesh.position.copy(at)
-    mesh.rotation.z = turn
-    if (kind === 'ring') mesh.rotation.x = -1.35
+    mesh.rotation.set(kind === 'ring' ? -1.35 : 0, 0, turn)
     mesh.renderOrder = 6
-    this.marks.push({ mesh, age: 0, life, size, grow: kind === 'ring' ? 2.4 : 0.25 })
+    this.marks.push({ mesh, age: 0, life, size, grow: kind === 'ring' || kind === 'wave' ? 2.4 : 0.25 })
     this.add(mesh)
   }
 
@@ -152,8 +162,7 @@ export class Sparks extends Group {
       const t = (m.age += dt) / m.life
       if (t >= 1) {
         m.mesh.removeFromParent()
-        m.mesh.geometry.dispose()
-        m.mesh.material.dispose()
+        this.spare.push(m.mesh)
         return false
       }
       m.mesh.scale.setScalar(m.size * (Math.min(1, t * 7) + m.grow * t))

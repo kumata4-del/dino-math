@@ -1,18 +1,22 @@
 """Plays the built game in real Chrome. One job at a time on this PC: the lock is in chrome.py.
 
-  python -X utf8 tests/e2e.py                        everything (about ten minutes)
+  python -X utf8 tests/e2e.py                        everything (about a quarter of an hour)
   python -X utf8 tests/e2e.py dig --views tate       one part on one screen
   python -X utf8 tests/e2e.py --shots work/shots     keeps a picture of every screen
 
 Parts: dig (sums, hint, hatching), slip (a wrong answer, then home), fight (attack to victory), genres (an egg with each of the other genres and with
-the mix, a battle with one of them), hole (a sum like ？＋3＝8, which only the mix has), book (album, partner, rare colours), adult (parents' page, genres on and off, reset), offline (no connection),
+the mix, a battle with one of them), medals (three battles that bring rewards, the great attack, the crown), gifts (an old save with many medals:
+six shows, a boss as the partner, crown off, restart), hole (a sum like ？＋3＝8, which only the mix has), book (album, partner, rare colours), adult (parents' page, genres on and off, reset), offline (no connection),
 sound (every noise is there and not too loud). All but dig begin with a save of version 1.0.0, from before there were genres.
 """
 import argparse
+import io
 import json
 import pathlib
 import re
 import sys
+
+from PIL import Image
 
 from chrome import LAYOUT, ROOT, VIEWS, chrome, open_page, site
 
@@ -26,7 +30,9 @@ PUZZLES = {
     "search:maze": "迷路", "search:vines": "あみだくじ", "search:arrows": "矢印の道", "search:latin": "マス目のパズル", "search:pair": "合わせていくつ",
     "words:blank": "文の穴うめ", "words:chain": "しりとり", "words:story": "お話の読み取り",
 }
-ALL = ["trex", "tricera", "stego", "spino", "brachio", "ptera", "ankylo", "raptor", "mosa", "pachy", "carno", "para", "therizino", "dilopho"]
+ALL = ["trex", "tricera", "stego", "spino", "brachio", "ptera", "ankylo", "raptor", "mosa", "pachy", "carno", "para", "therizino", "dilopho", "giga", "quetz"]
+# The save after so many battles, with everything celebrated.
+MASTER = {"medals": 15, "cheered": 15}
 
 SUM = """() => { const [a, b] = [...document.querySelectorAll('.sum span')].map(e => +e.textContent), plus = document.querySelector('.sum i').textContent === '＋', hole = document.querySelector('.sum').firstElementChild.matches('.answer')
   return { a, b, plus, hole, answer: hole ? b - a : plus ? a + b : a - b, cards: [...document.querySelectorAll('.card')].map(c => +c.textContent), hint: !!document.querySelector('.hint') } }"""
@@ -60,10 +66,23 @@ class Player:
     def shows(self, screen):
         return self.page.evaluate("document.querySelector('#app').dataset.screen") == screen
 
+    def put(self, save):
+        """Goes on with another save."""
+        self.page.evaluate(f"localStorage.setItem('dino-math', {json.dumps(json.dumps(save))})")
+        self.page.reload()
+        self.at("home")
+        self.page.wait_for_timeout(700)
+
     def look(self, name):
+        self.dark = self.page.evaluate("document.querySelector('#backdrop').matches('[data-dim]')")
         self.errors += [f"{self.view} {name}: {x}" for x in self.page.evaluate(LAYOUT)]
         if self.shots:
             self.page.screenshot(path=self.shots / f"{self.view}-{name}.png")
+
+    def gold(self):
+        """How much of the scene has the colour of the crown."""
+        picture = Image.open(io.BytesIO(self.page.locator(".view").screenshot())).convert("RGB")
+        return sum(n for n, (r, g, b) in picture.getcolors(1 << 24) if r > 215 and 140 < g < 215 and b < 90)
 
     def save(self):
         return json.loads(self.page.evaluate("localStorage.getItem('dino-math')"))
@@ -343,8 +362,9 @@ def book(p):
     page.wait_for_timeout(500)
     p.look("book")
     p.check(page.locator(".entry").count() == len(ALL) and page.locator(".unknown").count() == 0, "all in the album")
+    p.check(page.locator(".bosses .entry b").all_text_contents() == ["ギガノトサウルス", "ケツァルコアトルス"], "the two bosses in a frame of their own")
     for i, name in enumerate(ALL):
-        page.click(f".entry:nth-child({i + 1})")
+        page.locator(".entry").nth(i).click()
         p.at("page")
         page.wait_for_timeout(1050)
         p.look(f"page-{name}")
@@ -371,6 +391,149 @@ def book(p):
     p.at("page")
     page.go_back()
     p.at("home")
+
+
+def meter(p, words):
+    text = p.page.locator(".road").inner_text().replace("\n", " ")
+    p.check(text == words, f"the way to the next reward: {text} / {words}")
+    # The last picture of the slots is an arrow.
+    empty = p.page.locator(".road .slots > svg:not(.on)").count() - 1
+    p.check("バトル マスター" in words or f"あと {empty}こ" in words, f"{empty} empty places for medals")
+
+
+def beat(p, name, great):
+    """A battle without a wrong answer. With five medals every blow is a great one."""
+    page = p.page
+    p.open("fight", "calc", 1)
+    page.wait_for_timeout(500)
+    p.look(f"{name}-foe")
+    count = page.locator(".hearts i").count()
+    for i in range(count):
+        p.tap(p.ready()["answer"])
+        if i in (0, count - 1):
+            dark = False
+            if great:
+                p.until(f"document.querySelector('.shout')?.textContent === '{'とどめだ！' if i else 'ひっさつわざ！'}'", "the name of the great attack")
+            for k, ms in enumerate([450, 500, 380, 160, 260] if great else [900]):
+                page.wait_for_timeout(ms)
+                p.look(f"{name}-blow{i}-{k}")
+                dark = dark or p.dark
+            p.check(dark == great, "the landscape gets dark for the great attack")
+    p.until("!!document.querySelector('.news')", "the medal")
+
+
+def medals(p):
+    page = p.page
+    for before, partner, great, title, way in [(2, "trex", False, "おうかんを ゲット！", "つぎの ごほうびまで メダル あと 2こ！"), (6, ["spino", "stego", "tricera"][list(VIEWS).index(p.view)], True, "ギガノトサウルス", "つぎの ごほうびまで メダル あと 3こ！"), (14, "quetz", True, "にじいろケツァル", "バトル マスター！")]:
+        p.put({**FULL, "medals": before, "cheered": before, "partner": {"id": partner, "rare": False}})
+        p.check(page.locator(".crown").count() == (before > 2), "a button for the crown only when it is won")
+        meter(p, "つぎの ごほうびまで メダル あと 1こ！")
+        p.look(f"medal{before}-home")
+        beat(p, f"medal{before}", great)
+        s = p.save()
+        p.check((s["medals"], s["cheered"], "giga" in s["dinos"], "quetz" in s["dinos"]) == (before + 1, before, before + 1 >= 7, before + 1 >= 10), f"kept before the show: {s}")
+        page.wait_for_timeout(900)
+        p.look(f"medal{before}-won")
+        # Nobody touches anything: the show begins by itself.
+        p.until("!document.querySelector('.news')", "the show")
+        for k in range(4):
+            page.wait_for_timeout(650)
+            p.look(f"medal{before}-show{k}")
+        p.until(f"document.querySelector('.news h2')?.textContent === '{title}'", title)
+        page.wait_for_timeout(1500)
+        p.look(f"medal{before}-news")
+        meter(p, way)
+        p.check(p.save()["cheered"] == before + 1, "celebrated")
+        page.click(".next .fight" if before == 2 else ".next .book")
+        p.at("genres" if before == 2 else "home")
+        if before == 2:
+            page.go_back()
+            p.at("home")
+        page.wait_for_timeout(500)
+        p.look(f"medal{before}-after")
+        p.check(page.locator(".gift").count() == 0 and page.locator(".crown[aria-pressed=true]").count() == 1, "nothing left to unwrap, and the crown is on")
+        meter(p, way)
+
+
+def gifts(p):
+    """What the save of a child looks like who had 28 patterns and 23 medals before there were rewards."""
+    page = p.page
+    p.look("gifts-home")
+    p.check(all(p.save()[k] == v for k, v in OLD.items()), "nothing is touched before")
+    page.click(".menu .gift")
+    names = ["おうかんを ゲット！", "ひっさつわざを おぼえた！", "ギガノトサウルス", "ケツァルコアトルス", "かみなりギガノト", "にじいろケツァル"]
+    for i, name in enumerate(names):
+        p.at("born")
+        p.until(f"document.querySelector('.news h2')?.textContent === '{name}'", name)
+        page.wait_for_timeout(1200)
+        p.look(f"gift{i}")
+        if i == 1:
+            # Home in the middle of it: the rest waits.
+            page.click(".bar .round")
+            p.at("home")
+            page.click(".menu .gift")
+        elif i < 5:
+            page.click(".next .gift")
+    page.click(".next .dig")
+    page.wait_for_timeout(200)
+    s = p.save()
+    p.check((s["partner"], s["cheered"], s["dinos"]["giga"], s["dinos"]["quetz"]) == ({"id": "quetz", "rare": True}, 15, {"normal": 1, "rare": 1}, {"normal": 1, "rare": 1}), f"the save after six gifts: {s}")
+    p.check(all(s[k] == v for k, v in OLD.items() if k not in ("partner", "dinos")) and all(s["dinos"][k] == v for k, v in OLD["dinos"].items()), "and all that was there is still there")
+    page.click(".next .book")
+    p.at("home")
+    page.click(".crown")
+    page.wait_for_timeout(300)
+    p.check(p.save()["crown"] is False and page.locator(".crown[aria-pressed=false]").count() == 1, "the crown is off")
+    page.reload()
+    p.at("home")
+    page.wait_for_timeout(900)
+    p.look("gifts-uncrowned")
+    p.check(page.locator(".crown[aria-pressed=false]").count() == 1 and page.locator(".view").get_attribute("aria-label") == "にじいろケツァル", "and stays off, and the partner stays")
+    page.click(".crown")
+    page.click(".menu .book")
+    p.at("book")
+    p.look("gifts-book")
+    page.click(".bosses .entry")
+    p.at("page")
+    page.wait_for_timeout(900)
+    p.look("gifts-giga")
+    page.click("text=レアの いろ")
+    p.at("page")
+    page.wait_for_timeout(900)
+    p.look("gifts-giga-rare")
+    crowned = p.gold()
+    page.click(".wrap .crown")
+    page.wait_for_timeout(1500)
+    p.check(p.save()["crown"] is False and crowned > p.gold() + 300, f"also here the crown comes off: {crowned} and {p.gold()} golden points")
+    p.look("gifts-giga-bare")
+    # The fullest news there is: a rare boss and three places for medals. Nobody sees the show while the page is hidden, so it waits.
+    p.put({**OLD, "medals": 12, "cheered": 10})
+    page.click(".menu .gift")
+    p.at("born")
+    page.evaluate("Object.defineProperty(document, 'hidden', { get: () => window.away, configurable: true }), (window.away = true)")
+    page.wait_for_timeout(6000)
+    p.check(p.save()["cheered"] == 10 and page.locator(".news").count() == 0, "the show waits for the child")
+    page.evaluate("window.away = false, document.dispatchEvent(new Event('visibilitychange'))")
+    p.until("document.querySelector('.news h2')?.textContent === 'かみなりギガノト'", "and goes on")
+    page.wait_for_timeout(1200)
+    p.look("gifts-rare")
+    p.check(p.save()["cheered"] == 12, "now it was seen")
+    # Taken off before its show: whoever celebrates the crown wears it.
+    p.put({**OLD, "medals": 4, "cheered": 0, "crown": False})
+    page.click(".menu .gift")
+    p.at("born")
+    p.until("!!document.querySelector('.news')", "the crown")
+    p.check(p.save()["crown"] is True, "the crown is on after its show")
+    # Fewer medals: the album shows what is to be won.
+    p.put({**OLD, "medals": 8, "cheered": 8})
+    page.click(".menu .book")
+    p.at("book")
+    p.look("gifts-goal")
+    p.check(page.locator(".bosses .unknown").inner_text().strip() == "メダル 10こ" and "15／16" in page.locator(".bar h2").inner_text(), "one boss is there, the other has its goal")
+    page.click(".bosses .entry")
+    p.at("page")
+    p.check(page.locator(".panel .prize").inner_text() == "メダル 12こで レアの いろ！", "the goal of the rare colour")
+    p.look("gifts-goal-page")
 
 
 def adult(p):
@@ -456,7 +619,7 @@ def offline(p):
     p.look("offline")
     page.click(".menu .book")
     p.at("book")
-    page.click(".entry:last-child")
+    page.click(".bosses .entry:last-child")
     p.at("page")
     page.wait_for_timeout(900)
     p.look("offline-page")
@@ -470,7 +633,7 @@ def sound():
     from serve import tool
     with tool("look.html", "?id=trex&views=side&w=64&h=64") as page:
         loud = page.evaluate("""async () => {
-          const { SOUNDS, cry, makeOut } = await import('/src/sound.ts'), { SPECIES } = await import('/src/dino/species.ts'), out = {}
+          const { SOUNDS, cry, makeOut } = await import('/src/sound.ts'), { KINDS } = await import('/src/dino/species.ts'), out = {}
           const take = async (name, make) => {
             const ctx = new OfflineAudioContext(1, 44100 * 3.2, 44100); make(makeOut(ctx))
             const wave = (await ctx.startRendering()).getChannelData(0); let top = 0, sum = 0
@@ -478,18 +641,20 @@ def sound():
             out[name] = [top, Math.sqrt(sum / wave.length), wave.some(x => !Number.isFinite(x))]
           }
           for (const [name, make] of Object.entries(SOUNDS)) await take(name, o => make(o, 0.02, 1))
-          for (const s of SPECIES) await take(s.id, o => cry(o, 0.02, s.voice))
+          for (const s of KINDS) await take(s.id, o => cry(o, 0.02, s.voice))
           return out }""")
     wrong = [f"sound {k}: loudest {top:.2f}, middle {mid:.4f}" for k, (top, mid, bad) in loud.items() if bad or not 0.03 < top < 1.05 or mid < 0.0015]
     print("sound", " ".join(f"{k} {v[0]:.2f}" for k, v in loud.items()))
     return wrong
 
 
-FULL = {"dinos": {i: {"normal": 1, "rare": 1} for i in ALL}, "partner": {"id": "trex", "rare": False}, "misses": {"7+5": 3, "13-5": 2, "8+6": 1}, "solved": 41, "best": 9, "medals": 0}
+FULL = {"dinos": {i: {"normal": 1, "rare": 1} for i in ALL[:14]}, "partner": {"id": "trex", "rare": False}, "misses": {"7+5": 3, "13-5": 2, "8+6": 1}, "solved": 41, "best": 9, "medals": 0}
+# Version 2.0.0 wrote no "cheered" and no "crown".
+OLD = {**FULL, "medals": 23, "solved": 900, "shiny": 4, "dry": 2, "partner": {"id": "mosa", "rare": True}}
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "genres", "hole", "book", "adult", "offline", "sound"])
+    a.add_argument("parts", nargs="*", default=["dig", "slip", "fight", "medals", "gifts", "genres", "hole", "book", "adult", "offline", "sound"])
     a.add_argument("--views", default="pc,tate,yoko")
     a.add_argument("--shots")
     a.add_argument("--site", default=str(ROOT / "docs"))
@@ -505,10 +670,10 @@ if __name__ == "__main__":
                     if part == "sound" or (part == "offline" and n):
                         continue
                     for turn in range(2 if part == "fight" else 1):
-                        save = None if part == "dig" else {**FULL, "streak": 10, "best": 10, "misses": {}} if part == "slip" else {**FULL, "medals": turn, "clears": {"1": 1 + 2 * turn, "2": 1}, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else {**FULL, "off": ["space", "info", "search", "words"]} if part == "hole" else FULL
+                        save = None if part == "dig" else {**FULL, "streak": 10, "best": 10, "misses": {}} if part == "slip" else {**FULL, "medals": turn, "clears": {"1": 1 + 2 * turn, "2": 1}, "partner": {"id": ["trex", "spino"][turn], "rare": bool(turn)}} if part == "fight" else {**FULL, "off": ["space", "info", "search", "words"]} if part == "hole" else OLD if part == "gifts" else {**FULL, **MASTER} if part in ("book", "offline") else FULL
                         p = Player(browser, url, view, shots, save)
                         try:
-                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "genres": lambda: genres(p), "hole": lambda: hole(p), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
+                            {"dig": lambda: dig(p, 1 + (list(VIEWS).index(view) + 1) % 3), "slip": lambda: slip(p), "fight": lambda: fight(p, turn), "medals": lambda: medals(p), "gifts": lambda: gifts(p), "genres": lambda: genres(p), "hole": lambda: hole(p), "book": lambda: book(p), "adult": lambda: adult(p), "offline": lambda: offline(p)}[part]()
                         except Exception as e:
                             p.errors.append(f"{view} {part}: {e}")
                             if shots:

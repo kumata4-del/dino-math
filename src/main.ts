@@ -1,7 +1,7 @@
 import './style.css'
 import { App, modelOf } from './app.ts'
 import { follow, load } from './core/save.ts'
-import { SPECIES } from './dino/species.ts'
+import { KINDS } from './dino/species.ts'
 import { goOffline } from './offline.ts'
 import { Stage } from './scene/stage.ts'
 import { setMuted, wake } from './sound.ts'
@@ -34,6 +34,6 @@ app.go(home)
 
 // One after the other, so that the next egg opens without a wait.
 void (async () => {
-  for (const { id } of SPECIES) await modelOf(id)
+  for (const { id } of KINDS) await modelOf(id)
 })()
 void goOffline()

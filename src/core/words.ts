@@ -1,3 +1,4 @@
+import { LEGENDS } from '../dino/species.ts'
 import { pick, shuffle } from './dice.ts'
 import type { Random } from './questions.ts'
 import { dinoCard, four, type Choice, type Maker } from './quiz.ts'
@@ -145,8 +146,8 @@ export const chain: Maker = (level, random) => {
 }
 
 /** みじかい おはなし */
-export const story: Maker = (level, random) => {
-  const { dino, lines, asks } = pick(STORIES, random), { ask, right, wrong, at } = pick(asks.filter(a => level !== 'easy' || !a.tricky), random)
+export const story: Maker = (level, random, friends = []) => {
+  const { dino, lines, asks } = pick(STORIES.filter(s => friends.includes(s.dino) || !LEGENDS.some(l => l.id === s.dino)), random), { ask, right, wrong, at } = pick(asks.filter(a => level !== 'easy' || !a.tricky), random)
   return { genre: 'words', topic: 'words:story', key: `words:story:${STORIES.findIndex(s => s.lines === lines)}`, scene: { kind: 'story', dino, lines, at }, ask, ...four({ text: right }, wrong.map(text => ({ text })), random), hint: `${at + 1}ばんめの ぶんを もういちど よんで みよう。` }
 }
 

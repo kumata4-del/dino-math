@@ -102,6 +102,42 @@ export const SOUNDS = {
     hiss(o, t, 'lowpass', 2600, 70, 1.6, 0.95)
     for (let i = 0; i < 8; i++) hiss(o, t + 0.1 + Math.random() * 0.8, 'bandpass', 500 + Math.random() * 1500, 300, 0.12, 0.3, 2)
   },
+  /** ゴゴゴ…: power gathers before a great attack */
+  charge: (o: Out, t: number) => {
+    tone(o, t, 'sawtooth', 70, 420, 0.75, 0.1, 0.5)
+    tone(o, t, 'sine', 140, 1250, 0.78, 0.2, 0.55)
+    hiss(o, t, 'bandpass', 260, 3400, 0.8, 0.4, 2, 0.6)
+    ;[72, 76, 79, 84, 88, 91].forEach((n, i) => bell(o, t + 0.1 + i * 0.1, note(n), 0.3, 0.05 + i * 0.012))
+  },
+  /** バリバリドーン！ */
+  bolt: (o: Out, t: number) => {
+    hiss(o, t, 'highpass', 5200, 1200, 0.16, 0.8)
+    for (let i = 0; i < 7; i++) hiss(o, t + 0.03 + i * 0.045 + Math.random() * 0.02, 'bandpass', 3600 - i * 330, 900, 0.07, 0.5, 2)
+    tone(o, t, 'square', 900, 60, 0.22, 0.12)
+    tone(o, t + 0.04, 'sine', 120, 28, 1.3, 0.9)
+    hiss(o, t + 0.04, 'lowpass', 1500, 70, 1.7, 0.8)
+  },
+  /** ヒュー… ドカーン！ It strikes a quarter of a second after it was called. */
+  meteor: (o: Out, t: number) => {
+    tone(o, t, 'sine', 1500, 260, 0.28, 0.16, 0.05)
+    hiss(o, t, 'bandpass', 2600, 500, 0.3, 0.4, 1.5, 0.1)
+    for (const [at, v] of [[0.26, 1], [0.36, 0.5], [0.46, 0.6]]) tone(o, t + at, 'sine', 150, 28, 0.9, 0.85 * v), hiss(o, t + at, 'lowpass', 2200, 80, 1.1, 0.75 * v)
+  },
+  /** ビィィーム！ */
+  beam: (o: Out, t: number) => {
+    tone(o, t, 'sawtooth', 1300, 240, 0.75, 0.13)
+    tone(o, t, 'square', 660, 130, 0.75, 0.09)
+    tone(o, t, 'sine', 2100, 520, 0.8, 0.15)
+    hiss(o, t, 'bandpass', 4200, 1100, 0.8, 0.45, 1.2)
+    tone(o, t + 0.05, 'sine', 100, 34, 0.9, 0.7)
+  },
+  /** a reward of the battles: a march for a king */
+  glory: (o: Out, t: number) => {
+    const line: [number, number, number][] = [[60, 0, 0.16], [64, 0.17, 0.16], [67, 0.34, 0.16], [72, 0.51, 0.5], [69, 1.04, 0.24], [71, 1.3, 0.24], [72, 1.56, 1.2]]
+    for (const [n, at, long] of line) for (const [step, v] of [[0, 0.12], [-8, 0.07], [-12, 0.08], [7, 0.04]]) brass(o, t + at, note(n + step), long, v)
+    for (const at of [0, 0.51, 1.04, 1.56]) tone(o, t + at, 'sine', 100, 46, 0.4, 0.45), hiss(o, t + at, 'highpass', 5000, 3500, at > 1.5 ? 1 : 0.25, 0.14)
+    ;[84, 88, 91, 96, 100, 103].forEach((n, i) => bell(o, t + 1.6 + i * 0.09, note(n), 0.9, 0.1))
+  },
   medal: (o: Out, t: number) => [79, 84, 88, 91, 96].forEach((n, i) => bell(o, t + i * 0.1, note(n), 0.9, 0.16)),
 }
 export type Sound = keyof typeof SOUNDS

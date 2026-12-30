@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { makeQuizzes } from '../src/core/course.ts'
 import { FIRST, KANJI, KANJIS } from '../src/core/kanji.ts'
 import type { Level } from '../src/core/questions.ts'
 import type { Choice, Quiz } from '../src/core/quiz.ts'
+import { fresh } from '../src/core/save.ts'
 import { STORIES } from '../src/core/stories.ts'
 import { THINGS } from '../src/core/things.ts'
 import { BLANKS, blank, cardOf, chain, friend, GROUPS, headOf, odd, opposite, OPPOSITES, plain, story, tailOf } from '../src/core/words.ts'
-import { SPECIES } from '../src/dino/species.ts'
+import { KINDS } from '../src/dino/species.ts'
 import { dice } from './dice.ts'
 
 const LEVELS: Level[] = ['easy', 'normal', 'hard'], KANA = /^[ぁ-んァ-ヶー0-9 、。！？「」]+$/
@@ -145,7 +147,7 @@ test('opposites: the other word of the pair, and none that some would take as we
 })
 
 test('groups: three of a kind and one that is not, or the other way round, and nothing to argue about', () => {
-  const known = [...Object.keys(THINGS), ...SPECIES.map(s => s.id)], eats = (id: string) => SPECIES.find(s => s.id === id)?.food
+  const known = [...Object.keys(THINGS), ...KINDS.map(s => s.id)], eats = (id: string) => KINDS.find(s => s.id === id)?.food
   for (const g of GROUPS) {
     assert.ok(g.yes.length >= 3 && g.no.length >= 3 && [...g.yes, ...g.no].every(id => known.includes(id)), g.id)
     assert.ok(!g.yes.some(id => g.no.includes(id)), g.id)
@@ -155,8 +157,8 @@ test('groups: three of a kind and one that is not, or the other way round, and n
   for (const { id, yes, no } of GROUPS) if (id === 'plants' || id === 'hunters') {
     assert.ok((id === 'plants' ? yes : no).every(d => /はっぱ/.test(eats(d)!)) && (id === 'plants' ? no : yes).every(d => eats(d) === 'おにく'))
   }
-  assert.deepEqual(GROUPS.find(g => g.id === 'four')!.yes.map(id => SPECIES.find(s => s.id === id)!.stance), Array(4).fill('quad'))
-  assert.ok(GROUPS.find(g => g.id === 'four')!.no.every(id => SPECIES.find(s => s.id === id)!.stance === 'biped'))
+  assert.deepEqual(GROUPS.find(g => g.id === 'four')!.yes.map(id => KINDS.find(s => s.id === id)!.stance), Array(4).fill('quad'))
+  assert.ok(GROUPS.find(g => g.id === 'four')!.no.every(id => KINDS.find(s => s.id === id)!.stance === 'biped'))
   const idOf = (c: Choice) => { const look = c.look as { dino?: string; thing?: string }; return look.dino ?? look.thing! }
   for (const [make, wanted] of [[odd, false], [friend, true]] as const) for (const q of draw(make)) {
     const g = GROUPS.find(g => q.topic === `words:group:${g.id}`)!
@@ -203,10 +205,10 @@ test('しりとり: one word goes on, no word ends the game, and か never stand
   }
 })
 
-test('28 stories, two for each dinosaur: the answer is in one sentence and no wrong one is', () => {
-  assert.deepEqual(STORIES.map(s => s.dino).sort(), SPECIES.flatMap(s => [s.id, s.id]).sort())
+test('32 stories, two for each dinosaur: the answer is in one sentence and no wrong one is', () => {
+  assert.deepEqual(STORIES.map(s => s.dino).sort(), KINDS.flatMap(s => [s.id, s.id]).sort())
   for (const { dino, lines, asks } of STORIES) {
-    const { short } = SPECIES.find(s => s.id === dino)!
+    const { short } = KINDS.find(s => s.id === dino)!
     assert.ok(lines.length === 3 && lines.join('').includes(short) && lines.every(l => l.length <= 36), lines[0])
     assert.ok(lines.join('').length <= 88, `${lines.join('').length} ${lines[0]}`)
     assert.ok(asks.length === 3 && asks.some(a => !a.tricky))
@@ -226,9 +228,18 @@ test('28 stories, two for each dinosaur: the answer is in one sentence and no wr
   }
 })
 
+test('a story tells of a boss only once it has become a friend', () => {
+  // Through whole rounds, as in the game.
+  const told = (friends: string[]) => new Set(Array.from({ length: 300 }, (_, seed) => makeQuizzes('words', 'normal', 7, dice(seed + 1), [], fresh().tally, [], friends)).flat().flatMap(q => (q.scene.kind === 'story' ? [q.scene.dino] : [])))
+  for (const [friends, giga, quetz] of [[[], false, false], [['trex', 'giga'], true, false], [['giga', 'quetz'], true, true]] as [string[], boolean, boolean][]) {
+    const who = told(friends)
+    assert.deepEqual([who.has('giga'), who.has('quetz'), who.size], [giga, quetz, 14 + Number(giga) + Number(quetz)])
+  }
+})
+
 test('every dinosaur in a text is called by a name the album knows', () => {
   const texts = [...STORIES.flatMap(s => [...s.lines, ...s.asks.flatMap(a => [a.ask, a.right, ...a.wrong])]), ...KANJI.flatMap(k => [k.before, k.after, k.hint]), ...OPPOSITES.flatMap(o => [o.more, o.less]).flatMap(w => [w.word, w.before, w.after ?? '']), ...GROUPS.flatMap(g => [g.name, g.hint]), ...BLANKS.flatMap(b => b.slice(0, 3)), ...Object.values(THINGS)]
-  const names = new Set(SPECIES.flatMap(s => [s.short, s.name])), other = new Set([...new Set(texts.flatMap(t => t.match(/[ァ-ヶー]{2,}/g) ?? []))].filter(w => !names.has(w)))
+  const names = new Set(KINDS.flatMap(s => [s.short, s.name])), other = new Set([...new Set(texts.flatMap(t => t.match(/[ァ-ヶー]{2,}/g) ?? []))].filter(w => !names.has(w)))
   // Everything else in katakana. A new word has to be added here by hand, a wrong name cannot slip in.
   assert.deepEqual([...other].sort(), 'アンモナイト ガオーッ ガブリ コンコン ゴツン シダ ジャングル スイスイ タイヤ ダンス ドカン ドキドキ ドスン ハンマー バトル パカッ パワー パンダ ヒーロー ピアノ プール ページ マグマ メダル メテオ メートル ラッパ ワンワン'.split(' ').sort())
 })

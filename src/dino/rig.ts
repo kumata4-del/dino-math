@@ -1,5 +1,6 @@
 import { Bone as Joint, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three'
 import { BONES, PARENTS, type Bone } from './bones.ts'
+import { makeCrown, type Seat } from './crown.ts'
 import type { Model } from './model.ts'
 import { ACTS, pose, type Act, type Pose, type Stance } from './moves.ts'
 import type { Skin } from './skin.ts'
@@ -14,6 +15,11 @@ export class Dino extends Group {
   readonly mouth = new Object3D()
   /** How far an attack runs. */
   reach = 1
+  /** Light that comes out of the whole body, 0 to 1. */
+  glow = 0
+  crown?: Group
+  /** How high the crown reaches while the animal waits. */
+  top = 0
   private bones: Joint[]
   private body = new Group()
   private limbs: Limb[] = []
@@ -67,6 +73,14 @@ export class Dino extends Group {
     return this.bones[BONES.indexOf(name)]
   }
 
+  /** Puts the crown on, or takes it off. It hangs on the bone of the head and so goes with every movement. */
+  wear(seat?: Seat): void {
+    this.crown?.removeFromParent()
+    this.crown = seat && makeCrown(seat, this.model.head.bones.slice(BONES.indexOf('head') * 3))
+    this.top = seat ? seat.at[1] + seat.size * 1.25 : 0
+    if (this.crown) this.bone('head').add(this.crown)
+  }
+
   /** Plays an act and resolves when it is over. A new act cuts the old one short and takes over smoothly. */
   play(name: Act): Promise<void> {
     if (this.act) {
@@ -89,7 +103,7 @@ export class Dino extends Group {
     const old = this.left ** 2 * (3 - 2 * this.left)
     if (old) for (const { part, position, turn } of this.cut) part.position.lerp(position, old), part.quaternion.slerp(turn, old)
     this.skin.live.clock.value = this.clock
-    this.skin.live.flash.value = this.act?.name === 'hit' ? Math.max(0, 0.3 - this.act.at * 1.6) : 0
+    this.skin.live.flash.value = Math.max(this.glow, this.act?.name === 'hit' ? 0.3 - this.act.at * 1.6 : 0)
   }
 
   show(p: Pose): void {

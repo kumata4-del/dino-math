@@ -1,4 +1,4 @@
-import { SPECIES } from '../dino/species.ts'
+import { KINDS } from '../dino/species.ts'
 import { shuffle } from './dice.ts'
 import type { Clue } from './info.ts'
 import type { Kanji } from './kanji.ts'
@@ -63,7 +63,8 @@ export interface Quiz {
   right: number
   hint: string
 }
-export type Maker = (level: Level, random: Random) => Quiz
+/** `friends`: the dinosaurs the child has. Stories do not give away a boss that is still to be won. */
+export type Maker = (level: Level, random: Random, friends?: string[]) => Quiz
 
 /** The right answer among three others, in any place. */
 export function four(right: Choice, wrong: Choice[], random: Random): Pick<Quiz, 'choices' | 'right'> {
@@ -71,5 +72,5 @@ export function four(right: Choice, wrong: Choice[], random: Random): Pick<Quiz,
   return { choices, right: choices.indexOf(right) }
 }
 /** The short name every child uses. */
-export const nameOf = (id: string) => SPECIES.find(s => s.id === id)!.short
+export const nameOf = (id: string) => KINDS.find(s => s.id === id)!.short
 export const dinoCard = (id: string): Choice => ({ text: nameOf(id), look: { dino: id } })

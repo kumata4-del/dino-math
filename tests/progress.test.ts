@@ -6,7 +6,7 @@ import { COURSES, makeQuizzes, sumQuiz, type Course } from '../src/core/course.t
 import { SUMS as PLAIN } from '../src/core/questions.ts'
 import { GENRES, type Quiz } from '../src/core/quiz.ts'
 import { asked, fresh, hardest as worst, load, missed, read, solved, solvedToday, starsOf, store, type Save } from '../src/core/save.ts'
-import { SPECIES } from '../src/dino/species.ts'
+import { KINDS, SPECIES } from '../src/dino/species.ts'
 import { dice } from './dice.ts'
 
 const SUMS = PLAIN.map(q => sumQuiz(q, () => 0.5)), hardest = (save: Save, n: number) => worst(save, 'calc', n), q = SUMS[10], noon = new Date(2026, 11, 29, 12)
@@ -52,11 +52,11 @@ test('rare colours come more often with a streak, with finished rounds, with a g
 })
 
 test('a battle takes 5 to 7 answers, never against the own partner, and brings a medal and a glittering egg', () => {
-  for (const { id } of SPECIES) for (let medals = 0; medals < 24; medals++) {
+  for (const { id } of KINDS) for (let medals = 0; medals < 24; medals++) {
     const boss = bossFor(medals, id)
-    for (const next of SPECIES) assert.notEqual(boss.name, bossFor(medals + 1, next.id).name, 'another enemy each time, even with another partner')
+    for (const next of KINDS) assert.notEqual(boss.name, bossFor(medals + 1, next.id).name, 'another enemy each time, even with another partner')
     assert.ok(boss.hp >= 5 && boss.hp <= 7 && boss.who !== id)
-    assert.ok(boss.who === 'meteor' || SPECIES.some(s => s.id === boss.who), boss.who)
+    assert.ok(boss.who === 'meteor' || KINDS.some(s => s.id === boss.who), boss.who)
   }
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(n => bossFor(n, 'trex').who), ['meteor', 'carno', 'ankylo', 'meteor', 'spino', 'ankylo'])
   const save = fresh()

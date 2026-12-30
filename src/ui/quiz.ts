@@ -43,7 +43,7 @@ function eggs(q: Question): HTMLElement {
  */
 export async function quiz(app: App, life: Life, panel: HTMLElement, view: HTMLElement, course: Course, count: number, right: (nth: number) => Promise<void>, wrong: () => void): Promise<void> {
   const { save } = app
-  for (const [i, q] of makeQuizzes(course, save.level, count, Math.random, save.recent, save.tally, save.off).entries()) {
+  for (const [i, q] of makeQuizzes(course, save.level, count, Math.random, save.recent, save.tally, save.off, Object.keys(save.dinos)).entries()) {
     asked(save, q)
     app.keep()
     const misses = await ask(app, life, panel, view, q, wrong)

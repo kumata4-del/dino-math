@@ -2,6 +2,7 @@ import { SPECIES } from '../dino/species.ts'
 import { COURSES, genreOf, isTopic, type Course, type Tally } from './course.ts'
 import type { Level } from './questions.ts'
 import { GENRES, type Genre, type Quiz } from './quiz.ts'
+import { join } from './rewards.ts'
 
 export interface Owned { normal: number; rare: number }
 export interface Save {
@@ -23,6 +24,10 @@ export interface Save {
   misses: Record<string, number>
   recent: string[]
   medals: number
+  /** the rewards up to this medal have been celebrated */
+  cheered: number
+  /** whether the partner wears the crown, once it is won */
+  crown: boolean
   /** キラキラたまご won in battles and not yet hatched */
   shiny: number
   /** eggs hatched since the last rare one */
@@ -36,7 +41,7 @@ export interface Save {
 const each = <K extends string | number, V>(keys: K[], value: () => V) => Object.fromEntries(keys.map(k => [k, value()])) as Record<K, V>
 export const fresh = (): Save => ({
   partner: { id: 'trex', rare: false }, dinos: { trex: { normal: 1, rare: 0 } }, solved: 0, day: { date: '', solved: 0 }, clears: each(COURSES, () => 0), tally: each(GENRES, () => ({ solved: 0, right: 0, wrong: 0 })), off: [],
-  streak: 0, best: 0, misses: {}, recent: [], medals: 0, shiny: 0, dry: 0, muted: false, level: 'normal', timer: false,
+  streak: 0, best: 0, misses: {}, recent: [], medals: 0, cheered: 0, crown: true, shiny: 0, dry: 0, muted: false, level: 'normal', timer: false,
 })
 
 const KEY = 'dino-math'
@@ -53,13 +58,14 @@ export function read(text: string | null): Save {
     return save
   }
   if (!isObject(old)) return save
-  for (const key of ['solved', 'streak', 'best', 'medals', 'shiny', 'dry'] as const) save[key] = count(old[key])
+  for (const key of ['solved', 'streak', 'best', 'medals', 'cheered', 'shiny', 'dry'] as const) save[key] = count(old[key])
   if (isObject(old.day) && typeof old.day.date === 'string') save.day = { date: old.day.date, solved: count(old.day.solved) }
   if (isObject(old.clears)) for (const course of COURSES) save.clears[course] = count(old.clears[course])
   if (isObject(old.dinos)) for (const { id } of SPECIES) {
     const had = old.dinos[id]
     if (isObject(had) && count(had.normal) + count(had.rare)) save.dinos[id] = { normal: count(had.normal), rare: count(had.rare) }
   }
+  join(save)
   if (isObject(old.misses)) for (const [key, n] of Object.entries(old.misses)) if (isTopic(key) && count(n)) save.misses[key] = count(n)
   if (isObject(old.tally)) {
     for (const genre of GENRES) if (isObject(old.tally[genre])) {
@@ -75,6 +81,7 @@ export function read(text: string | null): Save {
   if (save.off.length === GENRES.length) save.off = []
   if (Array.isArray(old.recent)) save.recent = old.recent.filter(x => typeof x === 'string').slice(-RECENT)
   save.muted = old.muted === true
+  save.crown = old.crown !== false
   save.timer = old.timer === true
   if (old.level === 'easy' || old.level === 'hard') save.level = old.level
   if (isObject(old.partner)) {

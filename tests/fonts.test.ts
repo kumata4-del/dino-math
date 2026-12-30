@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { brotliDecompressSync } from 'node:zlib'
 import { BRAND } from '../src/brand.ts'
 import { KANJI } from '../src/core/kanji.ts'
-import { SPECIES } from '../src/dino/species.ts'
+import { KINDS } from '../src/dino/species.ts'
 
 /** The characters a woff2 file can really draw, read from its cmap table. */
 function drawn(path: string): Set<number> {
@@ -56,8 +56,8 @@ test('all 80 kanji of the first school year, every kana and every sign are in th
 
 test('the heavy typeface draws the logo and every shout', () => {
   const have = drawn('src/assets/fonts/dela.woff2')
-  const lines = ['quiz', 'fight', 'dig', 'home', 'book'].flatMap(f => readFileSync(`src/ui/${f}.ts`, 'utf8').split('\n')).filter(l => /shout\(|GOOD =|'roar', '/.test(l))
-  const loud = [...lines.flatMap(l => [...l.matchAll(/['`]([^'`]*[ぁ-ヶ][^'`]*)['`]/g)].map(m => m[1])), ...SPECIES.flatMap(s => s.moves.map(m => m.name)), 'きょうりゅう クエスト', BRAND, '0123456789']
+  const lines = ['quiz', 'fight', 'dig', 'home', 'book', 'prize', 'actors'].flatMap(f => readFileSync(`src/ui/${f}.ts`, 'utf8').split('\n')).filter(l => /shout\(|GOOD =|'roar', '/.test(l))
+  const loud = [...lines.flatMap(l => [...l.matchAll(/['`]([^'`]*[ぁ-ヶ][^'`]*)['`]/g)].map(m => m[1])), ...KINDS.flatMap(s => [s.special, ...s.moves.map(m => m.name)]), 'きょうりゅう クエスト', BRAND, '0123456789']
   assert.ok(loud.length > 40, `${loud.length}`)
   assert.deepEqual(words(loud.join('')).filter(c => !have.has(c.codePointAt(0)!)), [])
 })

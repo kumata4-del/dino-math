@@ -1,7 +1,8 @@
 import { Dino } from './dino/rig.ts'
 import { loadModel, type Model } from './dino/model.ts'
 import { makeSkin, type Finish } from './dino/skin.ts'
-import { SPECIES, type Kind } from './dino/species.ts'
+import { KINDS, type Kind } from './dino/species.ts'
+import { has } from './core/rewards.ts'
 import { store, type Save } from './core/save.ts'
 import type { Stage } from './scene/stage.ts'
 import { play, setMuted } from './sound.ts'
@@ -10,7 +11,7 @@ import { h, picture } from './ui/dom.ts'
 const FILES = import.meta.glob<string>('./dino/models/*.bin', { eager: true, query: '?url', import: 'default' })
 const POSTERS = import.meta.glob<string>('./assets/posters/*.webp', { eager: true, query: '?url', import: 'default' })
 export const poster = (id: string, rare: boolean) => POSTERS[`./assets/posters/${id}${rare ? '-rare' : ''}.webp`]
-export const kindOf = (id: string): Kind => SPECIES.find(s => s.id === id)!
+export const kindOf = (id: string): Kind => KINDS.find(s => s.id === id)!
 export const titleOf = (id: string, rare: boolean) => (rare ? kindOf(id).rare.name : kindOf(id).name)
 
 const models = new Map<string, Promise<Model>>()
@@ -40,8 +41,12 @@ export class Life {
   hold<T>(work: Promise<T>): Promise<T> {
     return new Promise((done, fail) => work.then(x => this.on && done(x), e => this.on && fail(e)))
   }
+  /** Not over while the page is hidden, where nothing is drawn: a phone call must not play a show to nobody. */
   wait(ms: number): Promise<void> {
-    return this.hold(new Promise(done => setTimeout(done, ms)))
+    return this.hold(new Promise<void>(done => {
+      const over = () => (document.hidden ? document.addEventListener('visibilitychange', over, { once: true }) : done())
+      setTimeout(over, ms)
+    }))
   }
 }
 export type Screen = (app: App, root: HTMLElement, life: Life) => void
@@ -118,6 +123,11 @@ export class App {
     clearTimeout(late)
     delete root.dataset.waiting
     return dino
+  }
+
+  /** With the crown on, or without. */
+  dress(dino: Dino, id: string): void {
+    dino.wear(this.save.crown && has(this.save.medals, 'crown') ? kindOf(id).crown : undefined)
   }
 
   /** Keeps `wide` times `tall` units of the scene inside this element, on every size of screen. */
